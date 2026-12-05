@@ -48,6 +48,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipe
   const [stageWidth, setStageWidth] = useState(760);
 
   const stageWrapRef = useRef<HTMLDivElement>(null);
+  const presentWrapRef = useRef<HTMLDivElement>(null);
   const gpuSlideRef = useRef<HTMLDivElement>(null);
   const presentSlideRef = useRef<HTMLDivElement>(null);
 
@@ -166,20 +167,28 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipe
     setSelectedElId(null);
   };
 
-  const presentGestures = useGestures({
-    getCurrentScale: () => zoom,
-    onPinchLive: (ratio) => {
-      if (gpuSlideRef.current) gpuSlideRef.current.style.transform = `scale(${ratio})`;
-      if (presentSlideRef.current) presentSlideRef.current.style.transform = `scale(${ratio})`;
-    },
-    onPinchEnd: (finalScale) => {
-      if (gpuSlideRef.current) gpuSlideRef.current.style.transform = '';
-      if (presentSlideRef.current) presentSlideRef.current.style.transform = '';
-      setZoom(finalScale);
-    },
+  useGestures({
+    containerRef: stageWrapRef,
+    targetRef: gpuSlideRef,
+    scale: zoom,
+    onScaleCommit: setZoom,
     onSwipeLeft: () => setActiveIdx((i) => Math.min(slides.length - 1, i + 1)),
     onSwipeRight: () => setActiveIdx((i) => Math.max(0, i - 1)),
     onSwipeDownTop,
+    enabled: !presenting,
+    minScale: 0.75,
+    maxScale: 2,
+  });
+
+  useGestures({
+    containerRef: presentWrapRef,
+    targetRef: presentSlideRef,
+    scale: zoom,
+    onScaleCommit: setZoom,
+    onSwipeLeft: () => setActiveIdx((i) => Math.min(slides.length - 1, i + 1)),
+    onSwipeRight: () => setActiveIdx((i) => Math.max(0, i - 1)),
+    onSwipeDownTop,
+    enabled: presenting,
     minScale: 0.75,
     maxScale: 2,
   });
@@ -192,16 +201,14 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipe
   if (presenting) {
     return (
       <div
-        className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center select-none overflow-auto"
-        {...presentGestures}
+        ref={presentWrapRef}
+        className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center select-none overflow-auto scroll-smooth-touch"
       >
         <div
           ref={presentSlideRef}
-          className="w-full max-w-6xl aspect-video relative shadow-2xl overflow-hidden"
+          className="w-full max-w-6xl aspect-video relative shadow-2xl overflow-hidden gpu-zoom-surface"
           style={{
             background: currentSlide.background,
-            transformOrigin: 'center center',
-            willChange: 'transform',
           }}
         >
           {currentSlide.elements.map((el) => (
@@ -540,8 +547,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipe
 
         <div
           ref={stageWrapRef}
-          className="order-1 lg:order-2 flex-1 overflow-auto p-3 sm:p-7 flex flex-col bg-slate-200/60 dark:bg-black"
-          {...presentGestures}
+          className="order-1 lg:order-2 flex-1 overflow-auto p-3 sm:p-7 flex flex-col bg-slate-200/60 dark:bg-black scroll-smooth-touch"
         >
           <div
             ref={gpuSlideRef}
@@ -549,10 +555,8 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipe
               width: `${slideW}px`,
               height: `${slideH}px`,
               backgroundColor: currentSlide.background,
-              transformOrigin: 'center center',
-              willChange: 'transform',
             }}
-            className="shrink-0 mx-auto my-auto rounded-2xl border border-slate-300/70 dark:border-slate-800 relative overflow-hidden shadow-md"
+            className="shrink-0 mx-auto my-auto rounded-2xl border border-slate-300/70 dark:border-slate-800 relative overflow-hidden shadow-md gpu-zoom-surface"
             onClick={() => setSelectedElId(null)}
           >
             {currentSlide.elements.map((el) => {

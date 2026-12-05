@@ -499,7 +499,7 @@ export default function App() {
   const headerCollapsed = Boolean(activeDoc && chromeHidden);
 
   return (
-    <div className="min-h-screen h-[100dvh] flex flex-col bg-slate-50 text-slate-900 dark:bg-black dark:text-slate-100">
+    <div className="min-h-screen h-[100dvh] w-full max-w-full overflow-x-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-black dark:text-slate-100">
       {/* Subtle Top Pull Handle when Header Auto-Hides in Fullscreen Reader */}
       {headerCollapsed && (
         <button
@@ -515,7 +515,7 @@ export default function App() {
 
       {/* Clean 3-Zone Top Bar */}
       {!headerCollapsed && (
-        <header className="sticky top-0 z-30 min-h-14 pt-safe px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center justify-between gap-4 sm:gap-8 shrink-0">
+        <header className="sticky top-0 z-30 w-full max-w-full min-h-14 pt-safe px-3.5 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-8 shrink-0">
           {activeDoc ? (
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -639,7 +639,7 @@ export default function App() {
         </header>
       )}
 
-      <main className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden">
         {loading ? (
           <div className="flex-1 flex items-center justify-center text-sm text-slate-500">
             Initializing offline vault...
@@ -701,7 +701,7 @@ export default function App() {
       </main>
 
       {!activeDoc && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-white/95 dark:bg-neutral-950/95 border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center">
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-white dark:bg-neutral-950 border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_14px_rgba(15,23,42,0.05)] grid grid-cols-4 items-center">
           <button
             type="button"
             onClick={() => setFilter('all')}

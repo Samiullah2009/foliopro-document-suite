@@ -99,24 +99,24 @@ jobs:
             --ks-key-alias "${{ steps.keystore.outputs.key_alias }}" \
             --ks-pass "pass:${{ steps.keystore.outputs.ks_pass }}" \
             --key-pass "pass:${{ steps.keystore.outputs.key_pass }}" \
-            --out FolioPro-v2.00-signed.apk \
+            --out FolioPro-v2.01-signed.apk \
             app-release-aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose FolioPro-v2.00-signed.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose FolioPro-v2.01-signed.apk
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FolioPro-v2.00-signed-apk
-          path: FolioPro-v2.00-signed.apk
+          name: FolioPro-v2.01-signed-apk
+          path: FolioPro-v2.01-signed.apk
           retention-days: 90
 
       - name: Publish GitHub Release with signed APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.00-b${{ github.run_number }}
-          name: FolioPro v2.00 (Build ${{ github.run_number }})
+          tag_name: v2.01-b${{ github.run_number }}
+          name: FolioPro v2.01 (Build ${{ github.run_number }})
           body: |
-            Ready-to-install signed **FolioPro v2.00** APK — 60fps GPU pinch-zoom, camera-cutout sticky immersive fullscreen with swipe-down system bars, full Excel formula studio (.xlsx/.ods/.csv), Word, PowerPoint slides, PDF annotations & stamps, ready-to-use pro templates, and ultra-low battery/RAM hygiene.
-          files: FolioPro-v2.00-signed.apk
+            Ready-to-install signed **FolioPro v2.01** APK — fixed mobile home screen layout (zero horizontal clipping), silky vsync-locked focal pinch-to-zoom with double-buffered zero-flash PDF canvas, camera-cutout sticky immersive fullscreen with swipe-down system bars, Excel formula studio, Word, PowerPoint slides, PDF annotations & stamps, and 8 ready-to-use pro templates.
+          files: FolioPro-v2.01-signed.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

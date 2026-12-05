@@ -9,6 +9,13 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
@@ -38,6 +45,28 @@
   background-color: #FBF8F1 !important;
   border-color: #E5DEC9 !important;
   color: #1F2421 !important;
+}
+
+/* Dedicated hardware-composited zoom surface (never animate transform during pinch) */
+.gpu-zoom-surface {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: flat;
+  contain: layout style;
+}
+
+.scroll-smooth-touch {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Low-power mode disables heavy transitions, blurs, and shadows to save 1000mAh battery */

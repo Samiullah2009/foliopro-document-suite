@@ -34,6 +34,7 @@ export const SpreadsheetStudio: React.FC<SpreadsheetStudioProps> = ({
 }) => {
   const isJson = doc.format === 'json';
   const [jsonErr, setJsonErr] = useState('');
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
   const gpuTableRef = useRef<HTMLTableElement>(null);
 
   const sheets: SheetData[] = useMemo(() => {
@@ -214,16 +215,13 @@ export const SpreadsheetStudio: React.FC<SpreadsheetStudioProps> = ({
 
   const cellWidth = Math.round(118 * cellScale);
 
-  const gridGestures = useGestures({
-    getCurrentScale: () => cellScale,
-    onPinchLive: (ratio) => {
-      if (gpuTableRef.current) gpuTableRef.current.style.transform = `scale(${ratio})`;
-    },
-    onPinchEnd: (finalScale) => {
-      if (gpuTableRef.current) gpuTableRef.current.style.transform = '';
-      setCellScale(finalScale);
-    },
+  useGestures({
+    containerRef: scrollWrapRef,
+    targetRef: gpuTableRef,
+    scale: cellScale,
+    onScaleCommit: setCellScale,
     onSwipeDownTop,
+    enabled: !isJson,
     minScale: 0.75,
     maxScale: 1.75,
   });
@@ -409,13 +407,12 @@ export const SpreadsheetStudio: React.FC<SpreadsheetStudioProps> = ({
 
       {/* Scrollable Spreadsheet Grid */}
       <div
-        className="flex-1 overflow-auto bg-slate-100 dark:bg-black"
-        {...gridGestures}
+        ref={scrollWrapRef}
+        className="flex-1 overflow-auto bg-slate-100 dark:bg-black scroll-smooth-touch"
       >
         <table
           ref={gpuTableRef}
-          style={{ transformOrigin: '0 0', willChange: 'transform' }}
-          className="border-collapse table-fixed bg-white dark:bg-neutral-950"
+          className="border-collapse table-fixed bg-white dark:bg-neutral-950 gpu-zoom-surface"
         >
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-neutral-900">
             <tr>

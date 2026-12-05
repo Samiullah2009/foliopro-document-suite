@@ -50,7 +50,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(820);
-  const [displaySize, setDisplaySize] = useState<{ w: number; h: number }>({ w: 595, h: 842 });
+  const [basePageDims, setBasePageDims] = useState<{ w: number; h: number }>({ w: 595, h: 842 });
   const [tool, setTool] = useState<ToolMode>('pan');
   const [inkColor, setInkColor] = useState('#2563EB');
   const [stampLabel, setStampLabel] = useState('APPROVED');
@@ -61,6 +61,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
   const scrollWrapRef = useRef<HTMLDivElement>(null);
   const gpuBoxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
   const mergeInputRef = useRef<HTMLInputElement>(null);
   const activeDraftRef = useRef<PdfAnnotation | null>(null);
@@ -131,6 +132,14 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     };
   }, [doc.id, doc.pdfBytes]);
 
+  // Synchronous proportional display size so zoom commits never lag behind CSS dimensions
+  const fitScale = containerWidth / Math.max(1, basePageDims.w);
+  const cssScale = fitScale * zoom;
+  const displaySize = {
+    w: Math.round(basePageDims.w * cssScale),
+    h: Math.round(basePageDims.h * cssScale),
+  };
+
   useEffect(() => {
     let cancelled = false;
     let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
@@ -146,35 +155,46 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
         const extraRotation = rotations[zeroIdx] || 0;
         const finalRotation = (page.rotate + extraRotation) % 360;
         const baseViewport = page.getViewport({ scale: 1, rotation: finalRotation });
-        const fitScale = containerWidth / baseViewport.width;
-        const cssScale = fitScale * zoom;
-        const dprCap = powerProfile === 'ultra_saver' ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+        setBasePageDims((prev) =>
+          Math.abs(prev.w - baseViewport.width) > 0.5 || Math.abs(prev.h - baseViewport.height) > 0.5
+            ? { w: baseViewport.width, h: baseViewport.height }
+            : prev
+        );
 
-        const cssW = Math.round(baseViewport.width * cssScale);
-        const cssH = Math.round(baseViewport.height * cssScale);
-        setDisplaySize({ w: cssW, h: cssH });
+        const localFitScale = containerWidth / baseViewport.width;
+        const localCssScale = localFitScale * zoom;
+        const dprCap = powerProfile === 'ultra_saver' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
         const renderViewport = page.getViewport({
-          scale: cssScale * dprCap,
+          scale: localCssScale * dprCap,
           rotation: finalRotation,
         });
 
-        const canvas = canvasRef.current;
-        if (!canvas) {
+        // Double-buffer offscreen render so visible canvas NEVER flashes white on zoom
+        if (!offscreenCanvasRef.current) {
+          offscreenCanvasRef.current = document.createElement('canvas');
+        }
+        const buffer = offscreenCanvasRef.current;
+        const bufCtx = buffer.getContext('2d', { alpha: false });
+        if (!bufCtx) {
           page.cleanup();
           return;
         }
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) {
-          page.cleanup();
-          return;
-        }
+        buffer.width = Math.max(1, Math.floor(renderViewport.width));
+        buffer.height = Math.max(1, Math.floor(renderViewport.height));
 
-        canvas.width = Math.max(1, Math.floor(renderViewport.width));
-        canvas.height = Math.max(1, Math.floor(renderViewport.height));
-
-        renderTask = page.render({ canvasContext: ctx, viewport: renderViewport, canvas });
+        renderTask = page.render({ canvasContext: bufCtx, viewport: renderViewport, canvas: buffer });
         await renderTask.promise;
+
+        if (!cancelled && canvasRef.current) {
+          const visible = canvasRef.current;
+          const vCtx = visible.getContext('2d', { alpha: false });
+          if (vCtx) {
+            visible.width = buffer.width;
+            visible.height = buffer.height;
+            vCtx.drawImage(buffer, 0, 0);
+          }
+        }
         page.cleanup();
       } catch {
         // ignore cancelled render
@@ -336,20 +356,12 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     }
   };
 
-  // 2-Phase Zero-Lag 60fps Pinch-Zoom: pure GPU scale during pinch, crisp raster on finger lift!
-  const gestureHandlers = useGestures({
-    getCurrentScale: () => zoom,
-    onPinchLive: (ratio) => {
-      if (gpuBoxRef.current) {
-        gpuBoxRef.current.style.transform = `scale(${ratio})`;
-      }
-    },
-    onPinchEnd: (finalScale) => {
-      if (gpuBoxRef.current) {
-        gpuBoxRef.current.style.transform = '';
-      }
-      setZoom(finalScale);
-    },
+  // Native vsync-locked focal pinch-to-zoom with seamless layout handoff
+  useGestures({
+    containerRef: scrollWrapRef,
+    targetRef: gpuBoxRef,
+    scale: zoom,
+    onScaleCommit: setZoom,
     onSwipeLeft: tool === 'pan' ? goNext : undefined,
     onSwipeRight: tool === 'pan' ? goPrev : undefined,
     onSwipeDownTop,
@@ -554,8 +566,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
 
         <div
           ref={scrollWrapRef}
-          className="flex-1 overflow-auto bg-slate-200/70 dark:bg-black p-3 sm:p-7 flex flex-col"
-          {...gestureHandlers}
+          className="flex-1 overflow-auto bg-slate-200/70 dark:bg-black p-3 sm:p-7 flex flex-col scroll-smooth-touch"
         >
           {loading ? (
             <div className="m-auto text-sm text-slate-500">Hydrating PDF page buffer...</div>
@@ -567,10 +578,8 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
               style={{
                 width: `${displaySize.w}px`,
                 height: `${displaySize.h}px`,
-                transformOrigin: 'center center',
-                willChange: 'transform',
               }}
-              className="relative shrink-0 mx-auto my-auto shadow-lg rounded-md overflow-hidden bg-white border border-slate-300/70 dark:border-slate-800"
+              className="relative shrink-0 mx-auto my-auto shadow-lg rounded-md overflow-hidden bg-white border border-slate-300/70 dark:border-slate-800 gpu-zoom-surface"
             >
               <canvas
                 ref={canvasRef}

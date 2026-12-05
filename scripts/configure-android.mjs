@@ -96,12 +96,12 @@ if (!manifest.includes('android.intent.action.VIEW')) {
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
-// Bump Android versionCode & versionName to v2.00
+// Bump Android versionCode & versionName to v2.01
 const gradlePath = path.resolve('android/app/build.gradle');
 if (fs.existsSync(gradlePath)) {
   let gradle = fs.readFileSync(gradlePath, 'utf8');
-  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 200');
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "2.0.0"');
+  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 201');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "2.0.1"');
   fs.writeFileSync(gradlePath, gradle, 'utf8');
 }
 

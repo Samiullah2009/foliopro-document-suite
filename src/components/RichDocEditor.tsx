@@ -61,6 +61,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
   onSwipeDownTop,
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'edit' | 'read' | 'source'>('edit');
@@ -209,24 +210,17 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
     setShowOutline(false);
   };
 
-  // 2-Phase GPU pinch zoom: fluid 60fps CSS scale on fingers, crisp typographic reflow on lift
-  const gestureHandlers = useGestures({
-    getCurrentScale: () => zoom,
-    onPinchLive: (ratio) => {
-      if (sheetRef.current) {
-        sheetRef.current.style.transform = `scale(${ratio})`;
-      }
-    },
-    onPinchEnd: (finalScale) => {
-      if (sheetRef.current) {
-        sheetRef.current.style.transform = '';
-      }
-      setZoom(finalScale);
-    },
+  // Native vsync-locked focal pinch zoom with smooth typographic reflow handoff
+  useGestures({
+    containerRef: scrollWrapRef,
+    targetRef: sheetRef,
+    scale: zoom,
+    onScaleCommit: setZoom,
     onSwipeDownTop,
     onDoubleTap: () => {
       if (mode === 'read') setZoom((z) => (z > 1.1 ? 1 : 1.35));
     },
+    enabled: mode !== 'source',
     minScale: 0.75,
     maxScale: 2,
   });
@@ -729,17 +723,15 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
           </div>
         ) : (
           <div
-            className="flex-1 overflow-y-auto bg-slate-200/60 dark:bg-black p-3 sm:p-6 md:p-10"
-            {...gestureHandlers}
+            ref={scrollWrapRef}
+            className="flex-1 overflow-auto bg-slate-200/60 dark:bg-black p-3 sm:p-6 md:p-10 scroll-smooth-touch"
           >
             <div
               ref={sheetRef}
               style={{
                 maxWidth: `${sheetMaxWidth}px`,
-                transformOrigin: 'center top',
-                willChange: 'transform',
               }}
-              className={`w-full mx-auto min-h-[78vh] rounded-2xl border p-5 sm:p-10 md:p-14 shadow-sm ${surfaceBg}`}
+              className={`w-full mx-auto min-h-[78vh] rounded-2xl border p-5 sm:p-10 md:p-14 shadow-sm gpu-zoom-surface ${surfaceBg}`}
             >
               <div
                 ref={editorRef}
