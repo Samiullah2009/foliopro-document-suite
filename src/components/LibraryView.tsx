@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { htmlToPlainText } from '../engines/textFormats';
 import {
   DocCategory,
   DocFormat,
@@ -24,13 +25,14 @@ import {
 interface LibraryViewProps {
   docs: DocumentRecord[];
   activeFilter: 'all' | DocCategory;
+  onSelectFilter: (f: 'all' | DocCategory) => void;
   onOpenDoc: (doc: DocumentRecord) => void;
   onDeleteDoc: (id: string) => void;
   onDuplicateDoc: (doc: DocumentRecord) => void;
   onToggleStar: (id: string) => void;
   onExportDoc: (doc: DocumentRecord) => void;
   onImportFiles: (files: FileList) => void;
-  onQuickCreate: (format: DocFormat, templateKey?: string) => void;
+  onQuickCreate: (format: DocFormat) => void;
   onOpenCreateModal: () => void;
 }
 
@@ -57,9 +59,27 @@ function formatRelativeDate(ts: number): string {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function getExcerpt(doc: DocumentRecord): string {
+  if (doc.category === 'presentation' && doc.slides?.length) {
+    const firstSlide = doc.slides[0];
+    return firstSlide.elements.map((e) => e.text).join(' — ').slice(0, 90);
+  }
+  if (doc.category === 'pdf') {
+    return `${doc.pageCount} page PDF · Tap to read, annotate, or rotate`;
+  }
+  if (doc.plainContent) {
+    return doc.plainContent.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 96);
+  }
+  if (doc.htmlContent) {
+    return htmlToPlainText(doc.htmlContent).replace(/\s+/g, ' ').trim().slice(0, 96);
+  }
+  return 'Tap to open';
+}
+
 export const LibraryView: React.FC<LibraryViewProps> = ({
   docs,
   activeFilter,
+  onSelectFilter,
   onOpenDoc,
   onDeleteDoc,
   onDuplicateDoc,
@@ -99,27 +119,34 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-10 space-y-8">
-      {/* Hero Create & Import Strip */}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 md:pb-12 space-y-7">
+      {/* Vibrant Sapphire Studio Hero + Device File Opener */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-balance">
-              Create, read, and convert any document offline
-            </h1>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-xl leading-relaxed">
-              Engineered for 1 GB RAM and low-battery devices. Open PDF, Word, PowerPoint, Markdown, RTF, CSV, ODT, and EPUB locally with gesture navigation.
-            </p>
+        <div className="lg:col-span-8 rounded-3xl bg-gradient-to-br from-[#0B1E59] via-[#14338C] to-[#1D4ED8] text-white p-5 sm:p-7 flex flex-col justify-between shadow-sm">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
+                Every document format, fast on any device
+              </h1>
+              <p className="mt-2 text-sm text-blue-100/90 max-w-xl leading-relaxed">
+                Create, read, annotate, and convert PDF, Word, PowerPoint, Markdown, RTF, CSV, ODT, and EPUB offline with smooth gesture zoom.
+              </p>
+            </div>
+            <img
+              src="/icon.svg"
+              alt="FolioPro emblem"
+              className="hidden sm:block w-14 h-14 rounded-2xl shadow-md shrink-0"
+            />
           </div>
 
-          <div className="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             {(
               [
-                { label: 'Word Doc', format: 'docx', color: '#2563EB' },
-                { label: 'Slide Deck', format: 'pptx', color: '#D97706' },
-                { label: 'New PDF', format: 'pdf', color: '#E11D48' },
-                { label: 'Markdown', format: 'md', color: '#059669' },
-                { label: 'CSV Sheet', format: 'csv', color: '#0D9488' },
+                { label: 'Word Doc', ext: '.docx', format: 'docx', color: '#2563EB' },
+                { label: 'Slide Deck', ext: '.pptx', format: 'pptx', color: '#D97706' },
+                { label: 'New PDF', ext: '.pdf', format: 'pdf', color: '#E11D48' },
+                { label: 'Markdown', ext: '.md', format: 'md', color: '#059669' },
+                { label: 'Data Sheet', ext: '.csv', format: 'csv', color: '#0D9488' },
               ] as const
             ).map((tpl) => {
               const Icon = getFormatIcon(tpl.format);
@@ -128,10 +155,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   key={tpl.format}
                   type="button"
                   onClick={() => onQuickCreate(tpl.format)}
-                  className="min-h-[56px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-neutral-900/70 hover:border-blue-500/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 p-3 text-left transition-colors flex flex-col justify-between"
+                  className="min-h-[68px] rounded-2xl bg-white/95 hover:bg-white text-slate-900 p-3 text-left transition-transform active:scale-[0.98] flex flex-col justify-between shadow-xs"
                 >
-                  <Icon className="w-4 h-4" style={{ color: tpl.color }} />
-                  <span className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                  <div className="flex items-center justify-between w-full">
+                    <Icon className="w-4 h-4" style={{ color: tpl.color }} />
+                    <span className="text-[11px] font-code font-medium text-slate-400">
+                      {tpl.ext}
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs font-bold text-slate-900 whitespace-nowrap">
                     {tpl.label}
                   </span>
                 </button>
@@ -140,7 +172,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         </div>
 
-        {/* Drag & Drop File Importer */}
+        {/* Open Local Files Card */}
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -148,34 +180,34 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          className={`lg:col-span-5 rounded-2xl border-2 border-dashed p-5 sm:p-6 flex flex-col items-center justify-center text-center transition-colors ${
+          className={`lg:col-span-4 rounded-3xl border-2 border-dashed p-5 sm:p-6 flex flex-col items-center justify-center text-center transition-colors ${
             isDragging
               ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
               : 'border-slate-300 dark:border-slate-800 bg-white dark:bg-neutral-950'
           }`}
         >
-          <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <Upload className="w-5 h-5" />
           </div>
-          <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
-            Open local files
+          <h2 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
+            Open from device
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-xs">
-            Drop or browse PDF, DOCX, PPTX, TXT, MD, HTML, RTF, CSV, ODT, or EPUB
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-[230px]">
+            PDF, DOCX, PPTX, TXT, MD, HTML, RTF, CSV, ODT, or EPUB
           </p>
-          <div className="mt-4 flex items-center gap-2.5">
+          <div className="mt-4 flex items-center gap-2">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 flex items-center gap-2 whitespace-nowrap shrink-0"
             >
               <FolderOpen className="w-4 h-4" />
-              Browse Device
+              Browse Files
             </button>
             <button
               type="button"
               onClick={onOpenCreateModal}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-neutral-900 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-neutral-900 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               Templates
@@ -195,21 +227,47 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </section>
 
-      {/* Search, Filter & Vault Summary Bar */}
+      {/* Filter, Search & Vault Summary */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search documents by title or format..."
-              className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 text-sm outline-none focus:border-blue-600"
-            />
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Mobile-friendly Category Segmented Bar */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-neutral-900 overflow-x-auto max-w-full">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'document', label: 'Docs' },
+                { id: 'presentation', label: 'Slides' },
+                { id: 'pdf', label: 'PDFs' },
+                { id: 'data', label: 'Sheets' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectFilter(tab.id)}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  activeFilter === tab.id
+                    ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search title or format..."
+                className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 text-sm outline-none focus:border-blue-600"
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => setStarredOnly((v) => !v)}
@@ -229,25 +287,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               onChange={(e) => setSortBy(e.target.value as 'updated' | 'title' | 'size')}
               className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-700 dark:text-slate-300"
             >
-              <option value="updated">Sort: Recent</option>
-              <option value="title">Sort: Title</option>
-              <option value="size">Sort: Size</option>
+              <option value="updated">Recent</option>
+              <option value="title">Title</option>
+              <option value="size">Size</option>
             </select>
 
-            <span className="text-xs font-code tabular-nums text-slate-500 pl-2">
+            <span className="text-xs font-code tabular-nums text-slate-500 pl-1 hidden sm:inline">
               {docs.length} files · {formatFileSize(totalBytes)}
             </span>
           </div>
         </div>
 
-        {/* Document List */}
+        {/* Document Cards with Miniature Live Sheet Thumbnails */}
         {filtered.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 py-14 px-6 text-center">
             <p className="text-base font-semibold text-slate-800 dark:text-slate-200">
               No matching documents
             </p>
             <p className="mt-1 text-sm text-slate-500">
-              Create a fresh document from a template or import files from your device.
+              Create a document from a template or open a file from your device.
             </p>
             <button
               type="button"
@@ -262,20 +320,28 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {filtered.map((doc) => {
               const meta = FORMAT_META[doc.format];
               const Icon = getFormatIcon(doc.format);
+              const excerpt = getExcerpt(doc);
               return (
                 <article
                   key={doc.id}
-                  className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-4 hover:border-blue-500/60 transition-colors flex flex-col justify-between"
+                  className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-4 hover:border-blue-500/70 transition-colors flex flex-col justify-between"
                 >
                   <div className="flex items-start gap-3.5">
+                    {/* Tactile Miniature Page Cover Preview */}
                     <button
                       type="button"
                       onClick={() => onOpenDoc(doc)}
                       aria-label={`Open ${doc.title}`}
-                      style={{ backgroundColor: meta.bgTint, color: meta.color }}
-                      className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                      className="w-12 h-15 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-neutral-900 relative overflow-hidden flex flex-col items-center justify-center shrink-0"
                     >
-                      <Icon className="w-5 h-5" />
+                      <span
+                        className="absolute top-0 left-0 right-0 h-1.5"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                      <Icon className="w-5 h-5 mt-1" style={{ color: meta.color }} />
+                      <span className="mt-0.5 text-[9px] font-code font-bold text-slate-500 uppercase">
+                        {doc.format}
+                      </span>
                     </button>
 
                     <div className="min-w-0 flex-1">
@@ -287,8 +353,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         {doc.title}
                       </button>
 
-                      {/* Zero-pill clean unboxed metadata */}
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-code tabular-nums truncate">
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                        {excerpt}
+                      </p>
+
+                      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-code tabular-nums truncate">
                         <span className="font-semibold" style={{ color: meta.color }}>
                           {doc.format.toUpperCase()}
                         </span>
@@ -309,7 +378,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       type="button"
                       onClick={() => onToggleStar(doc.id)}
                       aria-label={doc.starred ? 'Unstar document' : 'Star document'}
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-900 shrink-0"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-900 shrink-0"
                     >
                       <Star
                         className={`w-4 h-4 ${
@@ -319,9 +388,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-900 flex items-center justify-between">
+                  <div className="mt-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-900 flex items-center justify-between">
                     <span className="text-xs text-slate-400 font-code tabular-nums">
-                      Edited {formatRelativeDate(doc.updatedAt)}
+                      {formatRelativeDate(doc.updatedAt)}
                     </span>
 
                     <div className="flex items-center gap-1">
@@ -329,7 +398,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         type="button"
                         onClick={() => onExportDoc(doc)}
                         title="Export / Convert"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-600 dark:text-slate-300"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-600 dark:text-slate-300"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -337,7 +406,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         type="button"
                         onClick={() => onDuplicateDoc(doc)}
                         title="Duplicate"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-600 dark:text-slate-300"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-600 dark:text-slate-300"
                       >
                         <Copy className="w-4 h-4" />
                       </button>
@@ -345,14 +414,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         type="button"
                         onClick={() => onDeleteDoc(doc.id)}
                         title="Delete"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onOpenDoc(doc)}
-                        className="ml-1 min-h-[38px] px-3 rounded-lg bg-slate-100 dark:bg-neutral-900 hover:bg-blue-600 hover:text-white text-xs font-semibold transition-colors"
+                        className="ml-1 min-h-[38px] px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white text-xs font-semibold transition-colors"
                       >
                         Open
                       </button>

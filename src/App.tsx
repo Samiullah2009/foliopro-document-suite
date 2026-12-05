@@ -26,7 +26,7 @@ import {
   saveSettings,
   seedStarterDocumentsIfEmpty,
 } from './engines/storage';
-import { markdownToHtml, plainTextToHtml } from './engines/textFormats';
+import { markdownToHtml } from './engines/textFormats';
 import {
   countWordsFromHtml,
   countWordsFromText,
@@ -35,6 +35,19 @@ import {
   DocumentRecord,
   FORMAT_META,
 } from './types/document';
+
+declare global {
+  interface Window {
+    __folioOpenExternalFile?: (name: string, mime: string, base64: string) => Promise<void>;
+    __folioPendingExternalFile?: { name: string; mime: string; base64: string };
+    FolioNative?: { consumePendingFile?: () => string };
+    launchQueue?: {
+      setConsumer: (
+        consumer: (launchParams: { files?: Array<{ getFile: () => Promise<File> }> }) => void
+      ) => void;
+    };
+  }
+}
 
 export default function App() {
   const [docs, setDocs] = useState<DocumentRecord[]>([]);
@@ -51,13 +64,87 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
   const mobileImportRef = useRef<HTMLInputElement>(null);
 
+  const showNotice = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(''), 2600);
+  };
+
+  const openImportedFile = async (file: File) => {
+    try {
+      const doc = await importFileToDocument(file);
+      await saveDocument(doc);
+      setDocs((prev) => [doc, ...prev]);
+      setActiveDocId(doc.id);
+      showNotice(`Opened ${file.name}`);
+    } catch {
+      showNotice(`Could not open ${file.name}`);
+    }
+  };
+
   useEffect(() => {
     seedStarterDocumentsIfEmpty()
       .then((initial) => setDocs(initial))
       .finally(() => setLoading(false));
   }, []);
 
-  // Sync theme & low-power classes cleanly onto <html>
+  // Register Android Intent + PWA LaunchQueue file handlers ("Always open with FolioPro")
+  useEffect(() => {
+    const openFromPayload = async (name: string, mime: string, base64: string) => {
+      try {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const file = new File([bytes], name || 'document.pdf', {
+          type: mime || 'application/octet-stream',
+        });
+        await openImportedFile(file);
+      } catch {
+        showNotice(`Unable to read incoming file ${name}`);
+      }
+    };
+
+    window.__folioOpenExternalFile = openFromPayload;
+
+    if (window.__folioPendingExternalFile) {
+      const pending = window.__folioPendingExternalFile;
+      delete window.__folioPendingExternalFile;
+      openFromPayload(pending.name, pending.mime, pending.base64);
+    }
+
+    const pollNative = () => {
+      try {
+        const raw = window.FolioNative?.consumePendingFile?.();
+        if (raw) {
+          const parsed = JSON.parse(raw) as { name: string; mime: string; base64: string };
+          if (parsed?.base64) {
+            openFromPayload(parsed.name, parsed.mime, parsed.base64);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    pollNative();
+    const timer = window.setTimeout(pollNative, 600);
+
+    if (window.launchQueue) {
+      window.launchQueue.setConsumer(async (launchParams) => {
+        if (!launchParams.files?.length) return;
+        for (const handle of launchParams.files) {
+          const file = await handle.getFile();
+          await openImportedFile(file);
+        }
+      });
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      delete window.__folioOpenExternalFile;
+    };
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', settings.theme === 'oled');
@@ -65,11 +152,6 @@ export default function App() {
     root.classList.toggle('low-power', settings.powerProfile === 'ultra_saver');
     saveSettings(settings);
   }, [settings]);
-
-  const showNotice = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(''), 2600);
-  };
 
   const activeDoc = docs.find((d) => d.id === activeDocId) || null;
 
@@ -271,9 +353,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-black dark:text-slate-100">
-      {/* Strict 3-Zone Top Bar (h-14 = 56px) */}
+      {/* Clean 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Single-element Brand or Back Breadcrumb */}
         {activeDoc ? (
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -299,13 +380,13 @@ export default function App() {
               e.preventDefault();
               setFilter('all');
             }}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
           >
-            FolioPro
+            <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg" />
+            <span>FolioPro</span>
           </a>
         )}
 
-        {/* Zone 2: Clean Single-line Nav Filter Links */}
         {!activeDoc ? (
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
             {(
@@ -346,7 +427,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Zone 3: 1 Primary Action */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -379,7 +459,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Viewport */}
       <main className="flex-1 flex flex-col min-h-0">
         {loading ? (
           <div className="flex-1 flex items-center justify-center text-sm text-slate-500">
@@ -418,6 +497,7 @@ export default function App() {
           <LibraryView
             docs={docs}
             activeFilter={filter}
+            onSelectFilter={setFilter}
             onOpenDoc={(d) => setActiveDocId(d.id)}
             onDeleteDoc={handleDeleteDoc}
             onDuplicateDoc={handleDuplicateDoc}
@@ -435,7 +515,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Thumb-Zone Navigation (only in Library view, <= 15% sticky cap) */}
       {!activeDoc && (
         <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-white/95 dark:bg-neutral-950/95 border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center">
           <button
@@ -486,7 +565,6 @@ export default function App() {
         </nav>
       )}
 
-      {/* Modals */}
       <CreateDocumentModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}

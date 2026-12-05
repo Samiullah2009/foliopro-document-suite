@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -15,6 +15,8 @@ import {
   StickyNote,
   Trash2,
   Type,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { createDefaultSlide } from '../engines/pptxEngine';
 import { countWordsFromText, DocumentRecord, SlideData, SlideElement } from '../types/document';
@@ -41,6 +43,23 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
   const [showNotes, setShowNotes] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [stageWidth, setStageWidth] = useState(760);
+
+  const stageWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = stageWrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const avail = Math.max(280, el.clientWidth - (window.innerWidth < 640 ? 24 : 56));
+      setStageWidth(Math.min(880, avail));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const safeIdx = Math.min(activeIdx, slides.length - 1);
   const currentSlide = slides[safeIdx];
@@ -145,9 +164,18 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
   };
 
   const presentGestures = useGestures({
+    getCurrentScale: () => zoom,
+    onPinchZoom: (s) => setZoom(s),
     onSwipeLeft: () => setActiveIdx((i) => Math.min(slides.length - 1, i + 1)),
     onSwipeRight: () => setActiveIdx((i) => Math.max(0, i - 1)),
+    minScale: 0.75,
+    maxScale: 2,
   });
+
+  // Explicit 16:9 proportional pixel box so zooming scales width & height together cleanly
+  const slideW = Math.round(stageWidth * zoom);
+  const slideH = Math.round((slideW * 9) / 16);
+  const fontFactor = slideW / 960;
 
   if (presenting) {
     return (
@@ -155,7 +183,10 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
         className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center select-none"
         {...presentGestures}
       >
-        <div className="w-full max-w-6xl aspect-video relative shadow-2xl overflow-hidden" style={{ background: currentSlide.background }}>
+        <div
+          className="w-full max-w-6xl aspect-video relative shadow-2xl overflow-hidden"
+          style={{ background: currentSlide.background }}
+        >
           {currentSlide.elements.map((el) => (
             <div
               key={el.id}
@@ -167,7 +198,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
                 height: `${el.h}%`,
                 color: el.color,
                 backgroundColor: el.bgColor,
-                fontSize: `${Math.max(12, el.fontSize * 0.9)}px`,
+                fontSize: `clamp(11px, ${el.fontSize * 0.1}vw, ${el.fontSize}px)`,
                 textAlign: el.align,
                 fontWeight: el.bold ? 700 : 400,
                 fontStyle: el.italic ? 'italic' : 'normal',
@@ -179,7 +210,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           ))}
         </div>
 
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-neutral-900/90 text-white px-4 py-2 rounded-xl border border-neutral-800">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-neutral-900/95 text-white px-4 py-2 rounded-xl border border-neutral-800">
           <button
             type="button"
             disabled={safeIdx === 0}
@@ -222,7 +253,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
             <button
               type="button"
               onClick={() => setLayoutMenuOpen((v) => !v)}
-              className="min-h-[40px] px-3 rounded-lg bg-blue-600 text-white text-xs font-medium flex items-center gap-1.5 hover:bg-blue-700 whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-3 rounded-xl bg-blue-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-blue-700 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               New Slide
@@ -248,7 +279,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={() => addElement('body')}
-            className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-neutral-900 whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-neutral-900 whitespace-nowrap shrink-0"
           >
             <Type className="w-3.5 h-3.5" />
             Add Text
@@ -257,7 +288,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={() => addElement('metric')}
-            className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-neutral-900 whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-neutral-900 whitespace-nowrap shrink-0"
           >
             + Metric
           </button>
@@ -266,7 +297,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
             type="button"
             onClick={duplicateSlide}
             title="Duplicate Slide"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
           >
             <Copy className="w-4 h-4" />
           </button>
@@ -276,14 +307,13 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
             onClick={deleteSlide}
             disabled={slides.length <= 1}
             title="Delete Slide"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 disabled:opacity-30 shrink-0"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 disabled:opacity-30 shrink-0"
           >
             <Trash2 className="w-4 h-4" />
           </button>
 
           <span className="w-px h-5 bg-slate-200 dark:bg-slate-800 mx-1 shrink-0" />
 
-          {/* Slide Background Selector */}
           <div className="flex items-center gap-1 shrink-0" title="Slide Background">
             {SLIDE_THEMES.map((st) => (
               <button
@@ -311,10 +341,34 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-0.5 bg-slate-100 dark:bg-neutral-900 px-1 py-0.5 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.75, Math.round((z - 0.1) * 20) / 20))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              className="text-xs font-code tabular-nums w-11 text-center"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.1) * 20) / 20))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className={`min-h-[40px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-2.5 rounded-xl text-xs font-medium flex items-center gap-1.5 ${
               showNotes
                 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
                 : 'hover:bg-slate-100 dark:hover:bg-neutral-800'
@@ -326,7 +380,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={() => setPresenting(true)}
-            className="min-h-[40px] px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Presentation className="w-4 h-4" />
             Present
@@ -337,12 +391,14 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
       {/* Selected Element Quick Inspector */}
       {selectedEl && (
         <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-950 px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-medium text-slate-500">Element:</span>
+          <span className="font-medium text-slate-500">Block:</span>
           <button
             type="button"
             onClick={() => updateElement(selectedEl.id, { bold: !selectedEl.bold })}
-            className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md ${
-              selectedEl.bold ? 'bg-blue-600 text-white' : 'bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700'
+            className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg ${
+              selectedEl.bold
+                ? 'bg-blue-600 text-white'
+                : 'bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Bold className="w-3.5 h-3.5" />
@@ -350,8 +406,10 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={() => updateElement(selectedEl.id, { italic: !selectedEl.italic })}
-            className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md ${
-              selectedEl.italic ? 'bg-blue-600 text-white' : 'bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700'
+            className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg ${
+              selectedEl.italic
+                ? 'bg-blue-600 text-white'
+                : 'bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Italic className="w-3.5 h-3.5" />
@@ -359,21 +417,21 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={() => updateElement(selectedEl.id, { align: 'left' })}
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
           >
             <AlignLeft className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => updateElement(selectedEl.id, { align: 'center' })}
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
           >
             <AlignCenter className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => updateElement(selectedEl.id, { align: 'right' })}
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-slate-700"
           >
             <AlignRight className="w-3.5 h-3.5" />
           </button>
@@ -385,9 +443,11 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
               max={64}
               value={selectedEl.fontSize}
               onChange={(e) =>
-                updateElement(selectedEl.id, { fontSize: Math.max(12, Math.min(64, Number(e.target.value) || 20)) })
+                updateElement(selectedEl.id, {
+                  fontSize: Math.max(12, Math.min(64, Number(e.target.value) || 20)),
+                })
               }
-              className="w-14 h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 font-code tabular-nums"
+              className="w-14 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 font-code tabular-nums"
             />
           </label>
           <label className="flex items-center gap-1">
@@ -402,17 +462,16 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           <button
             type="button"
             onClick={deleteSelectedElement}
-            className="ml-auto h-8 px-2.5 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1"
+            className="ml-auto h-8 px-2.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Remove Block
+            Remove
           </button>
         </div>
       )}
 
-      {/* Main Split: Slide Filmstrip + Stage */}
+      {/* Main Split: Filmstrip + Proportional 16:9 Stage */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-        {/* Slide Thumbnails Rail */}
         <aside className="order-2 lg:order-1 lg:w-56 border-t lg:border-t-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-950 p-2.5 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto shrink-0">
           {slides.map((s, idx) => (
             <button
@@ -447,14 +506,14 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           ))}
         </aside>
 
-        {/* Active Slide Stage */}
         <div
-          className="order-1 lg:order-2 flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center justify-center bg-slate-100/70 dark:bg-black"
+          ref={stageWrapRef}
+          className="order-1 lg:order-2 flex-1 overflow-auto p-3 sm:p-7 flex flex-col bg-slate-200/60 dark:bg-black"
           {...presentGestures}
         >
           <div
-            className="w-full max-w-4xl aspect-video rounded-2xl border border-slate-200 dark:border-slate-800 relative overflow-hidden shadow-sm"
-            style={{ backgroundColor: currentSlide.background }}
+            style={{ width: `${slideW}px`, height: `${slideH}px`, backgroundColor: currentSlide.background }}
+            className="shrink-0 mx-auto my-auto rounded-2xl border border-slate-300/70 dark:border-slate-800 relative overflow-hidden shadow-md"
             onClick={() => setSelectedElId(null)}
           >
             {currentSlide.elements.map((el) => {
@@ -474,7 +533,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
                     height: `${el.h}%`,
                     backgroundColor: el.bgColor,
                   }}
-                  className={`rounded-lg p-2 transition-shadow ${
+                  className={`rounded-lg p-2 ${
                     isSelected ? 'ring-2 ring-blue-500 ring-offset-1' : 'hover:ring-1 hover:ring-blue-400/50'
                   }`}
                 >
@@ -484,7 +543,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
                     onFocus={() => setSelectedElId(el.id)}
                     style={{
                       color: el.color,
-                      fontSize: `clamp(11px, ${el.fontSize / 11}vw, ${el.fontSize}px)`,
+                      fontSize: `${Math.max(10, Math.round(el.fontSize * fontFactor))}px`,
                       textAlign: el.align,
                       fontWeight: el.bold ? 700 : 400,
                       fontStyle: el.italic ? 'italic' : 'normal',
@@ -496,12 +555,12 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
             })}
           </div>
 
-          <div className="mt-4 flex items-center gap-3 text-xs text-slate-500">
+          <div className="mt-4 mx-auto flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400 shrink-0">
             <button
               type="button"
               onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
               disabled={safeIdx === 0}
-              className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 disabled:opacity-40"
+              className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 disabled:opacity-40"
             >
               Previous
             </button>
@@ -512,14 +571,14 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
               type="button"
               onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
               disabled={safeIdx >= slides.length - 1}
-              className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 disabled:opacity-40"
+              className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 disabled:opacity-40"
             >
               Next
             </button>
             <button
               type="button"
               onClick={() => setPresenting(true)}
-              className="hidden sm:flex min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 items-center gap-1"
+              className="hidden sm:flex min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-900 items-center gap-1"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               Fullscreen
@@ -528,7 +587,6 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
         </div>
       </div>
 
-      {/* Speaker Notes Drawer */}
       {showNotes && (
         <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-3">
           <label className="block text-xs font-medium text-slate-500 mb-1">
@@ -539,7 +597,7 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
             onChange={(e) => updateCurrentSlide({ notes: e.target.value })}
             rows={2}
             placeholder="Add presenter talking points..."
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-900 px-3 py-2 text-sm outline-none resize-none"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-900 px-3 py-2 text-sm outline-none resize-none"
           />
         </div>
       )}

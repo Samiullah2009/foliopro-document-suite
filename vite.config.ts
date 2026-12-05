@@ -43,6 +43,24 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          file_handlers: [
+            {
+              action: '/',
+              accept: {
+                'application/pdf': ['.pdf'],
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
+                'text/plain': ['.txt'],
+                'text/markdown': ['.md'],
+                'text/csv': ['.csv'],
+                'text/html': ['.html', '.htm'],
+                'application/rtf': ['.rtf'],
+                'application/json': ['.json'],
+                'application/vnd.oasis.opendocument.text': ['.odt'],
+                'application/epub+zip': ['.epub'],
+              },
+            },
+          ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mjs}'],

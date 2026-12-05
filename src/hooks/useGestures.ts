@@ -16,10 +16,10 @@ export function useGestures({
   onPinchZoom,
   onDoubleTap,
   getCurrentScale = () => 1,
-  minScale = 0.5,
-  maxScale = 2.5,
+  minScale = 0.6,
+  maxScale = 2.6,
 }: GestureCallbacks) {
-  const touchStart = useRef<{ x: number; y: number; time: number } | null>(null);
+  const touchStart = useRef<{ x: number; y: number; time: number; multi: boolean } | null>(null);
   const pinchStart = useRef<{ dist: number; scale: number } | null>(null);
   const lastTap = useRef<number>(0);
 
@@ -41,9 +41,10 @@ export function useGestures({
 
     if (e.touches.length === 1) {
       const now = Date.now();
-      if (now - lastTap.current < 280 && onDoubleTap) {
+      if (now - lastTap.current < 260 && onDoubleTap) {
         onDoubleTap();
         lastTap.current = 0;
+        touchStart.current = null;
         return;
       }
       lastTap.current = now;
@@ -51,16 +52,21 @@ export function useGestures({
         x: e.touches[0].clientX,
         y: e.touches[0].clientY,
         time: now,
+        multi: false,
       };
     }
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 2 && pinchStart.current && onPinchZoom) {
+      e.preventDefault();
       const dist = getDistance(e.touches[0], e.touches[1]);
-      if (pinchStart.current.dist > 10) {
+      if (pinchStart.current.dist > 12) {
         const ratio = dist / pinchStart.current.dist;
-        const clamped = Math.max(minScale, Math.min(maxScale, Number((pinchStart.current.scale * ratio).toFixed(2))));
+        const clamped = Math.max(
+          minScale,
+          Math.min(maxScale, Math.round(pinchStart.current.scale * ratio * 20) / 20)
+        );
         onPinchZoom(clamped);
       }
     }
@@ -70,24 +76,28 @@ export function useGestures({
     if (e.touches.length < 2) {
       pinchStart.current = null;
     }
-    if (touchStart.current && e.changedTouches.length === 1) {
+    // Only trigger swipe page-turn at normal unzoomed scale so panning zoomed pages never turns page
+    const scale = getCurrentScale();
+    if (touchStart.current && !touchStart.current.multi && e.changedTouches.length === 1 && scale <= 1.08) {
       const dx = e.changedTouches[0].clientX - touchStart.current.x;
       const dy = e.changedTouches[0].clientY - touchStart.current.y;
       const dt = Date.now() - touchStart.current.time;
-      // Intentional horizontal swipe: >= 65px horizontal, < 45px vertical drift, < 420ms
-      if (dt < 420 && Math.abs(dx) > 65 && Math.abs(dy) < 45) {
+      if (dt < 380 && Math.abs(dx) > 75 && Math.abs(dy) < 42) {
         if (dx < 0) onSwipeLeft?.();
         else onSwipeRight?.();
       }
-      touchStart.current = null;
     }
+    touchStart.current = null;
   };
 
   const onWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey && onPinchZoom) {
       e.preventDefault();
       const delta = e.deltaY > 0 ? -0.1 : 0.1;
-      const next = Math.max(minScale, Math.min(maxScale, Number((getCurrentScale() + delta).toFixed(2))));
+      const next = Math.max(
+        minScale,
+        Math.min(maxScale, Math.round((getCurrentScale() + delta) * 20) / 20)
+      );
       onPinchZoom(next);
     }
   };

@@ -71,7 +71,6 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
   const isMarkdown = doc.format === 'md';
   const [mdText, setMdText] = useState(() => doc.plainContent || '');
 
-  // Hydrate contentEditable only when switching documents or entering edit mode
   useEffect(() => {
     if (doc.format === 'md') {
       setMdText(doc.plainContent || '');
@@ -213,24 +212,27 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
 
   const surfaceBg =
     theme === 'oled'
-      ? 'bg-black text-slate-100 border-slate-800'
+      ? 'bg-neutral-950 text-slate-100 border-slate-800'
       : theme === 'paper'
       ? 'paper-surface'
       : 'bg-white text-slate-900 border-slate-200';
 
+  // True typographic reflow zoom (never stretches or clips via CSS transform!)
+  const effectiveFontSize = Math.round(baseFontSize * zoom);
+  const sheetMaxWidth = Math.round(780 * Math.max(1, Math.min(1.35, zoom)));
+
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Contextual Formatting & Mode Toolbar */}
-      <div className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-neutral-950/95 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      {/* Formatting & Mode Toolbar */}
+      <div className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-1 sm:pb-0">
-          {/* Mode Segmented Switch */}
-          <div className="flex items-center bg-slate-100 dark:bg-neutral-900 p-0.5 rounded-lg mr-2 shrink-0">
+          <div className="flex items-center bg-slate-100 dark:bg-neutral-900 p-0.5 rounded-xl mr-2 shrink-0">
             <button
               type="button"
               onClick={() => setMode('edit')}
-              className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[36px] px-3 py-1 text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 mode === 'edit'
-                  ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
@@ -240,9 +242,9 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <button
               type="button"
               onClick={() => setMode('read')}
-              className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[36px] px-3 py-1 text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 mode === 'read'
-                  ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
@@ -253,9 +255,9 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('source')}
-                className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[36px] px-3 py-1 text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   mode === 'source'
-                    ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -271,7 +273,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('undo')}
                 title="Undo"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -279,7 +281,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('redo')}
                 title="Redo"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
@@ -293,7 +295,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                   e.target.value = '';
                 }}
                 defaultValue=""
-                className="h-9 px-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 shrink-0"
+                className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 shrink-0"
               >
                 <option value="" disabled>
                   Style
@@ -310,7 +312,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('bold')}
                 title="Bold"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Bold className="w-4 h-4" />
               </button>
@@ -318,7 +320,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('italic')}
                 title="Italic"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Italic className="w-4 h-4" />
               </button>
@@ -326,7 +328,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('underline')}
                 title="Underline"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Underline className="w-4 h-4" />
               </button>
@@ -334,14 +336,14 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('strikeThrough')}
                 title="Strikethrough"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Strikethrough className="w-4 h-4" />
               </button>
 
               <label
                 title="Text Color"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0"
               >
                 <span className="text-xs font-bold border-b-2 px-1" style={{ borderColor: textColor }}>
                   A
@@ -359,9 +361,12 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
 
               <label
                 title="Highlight"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0"
               >
-                <Highlighter className="w-4 h-4" style={{ color: highlightColor === '#FEF08A' ? '#CA8A04' : highlightColor }} />
+                <Highlighter
+                  className="w-4 h-4"
+                  style={{ color: highlightColor === '#FEF08A' ? '#CA8A04' : highlightColor }}
+                />
                 <input
                   type="color"
                   value={highlightColor}
@@ -379,7 +384,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('justifyLeft')}
                 title="Align Left"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <AlignLeft className="w-4 h-4" />
               </button>
@@ -387,7 +392,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('justifyCenter')}
                 title="Align Center"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <AlignCenter className="w-4 h-4" />
               </button>
@@ -395,7 +400,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('justifyRight')}
                 title="Align Right"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <AlignRight className="w-4 h-4" />
               </button>
@@ -403,7 +408,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('justifyFull')}
                 title="Justify"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <AlignJustify className="w-4 h-4" />
               </button>
@@ -414,7 +419,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('insertUnorderedList')}
                 title="Bullet List"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <List className="w-4 h-4" />
               </button>
@@ -422,7 +427,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('insertOrderedList')}
                 title="Numbered List"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <ListOrdered className="w-4 h-4" />
               </button>
@@ -430,7 +435,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('formatBlock', 'BLOCKQUOTE')}
                 title="Quote"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Quote className="w-4 h-4" />
               </button>
@@ -438,7 +443,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={insertTable}
                 title="Insert Table"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <TableIcon className="w-4 h-4" />
               </button>
@@ -446,7 +451,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => imageInputRef.current?.click()}
                 title="Insert Image"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <ImageIcon className="w-4 h-4" />
               </button>
@@ -454,7 +459,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('insertHorizontalRule')}
                 title="Divider"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -462,7 +467,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={insertPageBreak}
                 title="Page Break"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <SeparatorHorizontal className="w-4 h-4" />
               </button>
@@ -478,12 +483,12 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
         </div>
 
         {/* Right Utility Controls */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <select
             aria-label="Typography"
             value={fontChoice}
             onChange={(e) => setFontChoice(e.target.value as 'sans' | 'serif' | 'mono')}
-            className="h-9 px-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-300"
+            className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-300"
           >
             <option value="sans">Sans</option>
             <option value="serif">Serif</option>
@@ -494,7 +499,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             type="button"
             onClick={() => setShowOutline((v) => !v)}
             title="Document Outline"
-            className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-lg text-xs font-medium ${
+            className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-xl text-xs font-medium ${
               showOutline
                 ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
                 : 'hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300'
@@ -508,7 +513,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             type="button"
             onClick={() => setShowFind((v) => !v)}
             title="Find & Replace"
-            className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-lg text-xs font-medium ${
+            className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-xl text-xs font-medium ${
               showFind
                 ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
                 : 'hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300'
@@ -518,22 +523,27 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <span className="hidden md:inline">Find</span>
           </button>
 
-          <div className="hidden sm:flex items-center gap-1 ml-1">
+          <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-neutral-900 px-1 py-0.5 rounded-xl">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.1).toFixed(2))))}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800"
+              onClick={() => setZoom((z) => Math.max(0.75, Math.round((z - 0.1) * 20) / 20))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-neutral-800"
               title="Zoom Out"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
-            <span className="text-xs font-code tabular-nums w-11 text-center text-slate-500">
-              {Math.round(zoom * 100)}%
-            </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(2, Number((z + 0.1).toFixed(2))))}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800"
+              onClick={() => setZoom(1)}
+              className="text-xs font-code tabular-nums w-11 text-center text-slate-600 dark:text-slate-300 font-medium"
+              title="Reset Zoom"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.1) * 20) / 20))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-neutral-800"
               title="Zoom In"
             >
               <ZoomIn className="w-4 h-4" />
@@ -550,19 +560,19 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             value={findQuery}
             onChange={(e) => setFindQuery(e.target.value)}
             placeholder="Find text..."
-            className="h-9 px-3 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 min-w-[160px]"
+            className="h-9 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 min-w-[160px]"
           />
           <input
             type="text"
             value={replaceQuery}
             onChange={(e) => setReplaceQuery(e.target.value)}
             placeholder="Replace with..."
-            className="h-9 px-3 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 min-w-[160px]"
+            className="h-9 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900 min-w-[160px]"
           />
           <button
             type="button"
             onClick={handleFindNext}
-            className="h-9 px-3 text-xs font-medium rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900"
+            className="h-9 px-3 text-xs font-medium rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900"
           >
             Find Next
           </button>
@@ -570,7 +580,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <button
               type="button"
               onClick={handleReplaceAll}
-              className="h-9 px-3 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 flex items-center gap-1"
+              className="h-9 px-3 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 flex items-center gap-1"
             >
               <Replace className="w-3.5 h-3.5" />
               Replace All
@@ -580,7 +590,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
           <button
             type="button"
             onClick={() => setShowFind(false)}
-            className="ml-auto min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-neutral-800"
+            className="ml-auto min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-200 dark:hover:bg-neutral-800"
           >
             <X className="w-4 h-4" />
           </button>
@@ -589,17 +599,22 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
 
       {/* Main Workspace Canvas */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        {/* Outline Sidebar */}
         {showOutline && (
           <aside className="w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-4 overflow-y-auto shrink-0">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-semibold text-slate-500">Document Outline</h3>
-              <button type="button" onClick={() => setShowOutline(false)} className="text-slate-400 hover:text-slate-700">
+              <button
+                type="button"
+                onClick={() => setShowOutline(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
             {headings.length === 0 ? (
-              <p className="text-xs text-slate-500">Add headings (H1–H3) to generate an interactive outline.</p>
+              <p className="text-xs text-slate-500">
+                Add headings (H1–H3) to generate an interactive outline.
+              </p>
             ) : (
               <ul className="space-y-1">
                 {headings.map((h, idx) => (
@@ -631,21 +646,19 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <div className={`h-full overflow-y-auto p-6 sm:p-10 ${surfaceBg}`}>
               <div
                 className={`doc-prose max-w-2xl mx-auto ${fontClass}`}
-                style={{ fontSize: `${baseFontSize}px` }}
+                style={{ fontSize: `${effectiveFontSize}px` }}
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(mdText) }}
               />
             </div>
           </div>
         ) : (
           <div
-            className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-10"
+            className="flex-1 overflow-y-auto bg-slate-200/60 dark:bg-black p-3 sm:p-6 md:p-10"
             {...gestureHandlers}
           >
             <div
-              className={`max-w-[816px] mx-auto min-h-[78vh] rounded-xl border p-5 sm:p-10 md:p-14 transition-transform origin-top ${surfaceBg}`}
-              style={{
-                transform: zoom !== 1 ? `scale(${zoom})` : undefined,
-              }}
+              style={{ maxWidth: `${sheetMaxWidth}px` }}
+              className={`w-full mx-auto min-h-[78vh] rounded-2xl border p-5 sm:p-10 md:p-14 shadow-sm ${surfaceBg}`}
             >
               <div
                 ref={editorRef}
@@ -653,14 +666,14 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 suppressContentEditableWarning
                 onInput={syncFromEditor}
                 className={`doc-prose ${fontClass}`}
-                style={{ fontSize: `${baseFontSize}px` }}
+                style={{ fontSize: `${effectiveFontSize}px` }}
               />
             </div>
           </div>
         )}
       </div>
 
-      {/* Lightweight Word & Read-Time Strip */}
+      {/* Word & Read-Time Strip */}
       <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 px-4 py-1.5 flex items-center justify-between text-xs text-slate-500">
         <div className="flex items-center gap-2 font-code tabular-nums">
           <span>{doc.wordCount} words</span>
@@ -670,7 +683,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
           <span>~{doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'}</span>
         </div>
         <span className="hidden sm:inline text-slate-400">
-          {mode === 'read' ? 'Pinch or double-tap to zoom' : 'Offline autosave active'}
+          {mode === 'read' ? 'Pinch or double-tap for crisp text zoom' : 'Offline autosave active'}
         </span>
       </div>
     </div>
