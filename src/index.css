@@ -188,9 +188,13 @@
   user-select: none;
 }
 
-/* Safe area padding for mobile notched devices */
+/* Safe area padding for mobile notched / camera-cutout devices */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Clean lightweight scrollbar */

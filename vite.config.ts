@@ -50,6 +50,9 @@ export default defineConfig(() => {
                 'application/pdf': ['.pdf'],
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
                 'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+                'application/vnd.ms-excel': ['.xls'],
+                'application/vnd.oasis.opendocument.spreadsheet': ['.ods'],
                 'text/plain': ['.txt'],
                 'text/markdown': ['.md'],
                 'text/csv': ['.csv'],
@@ -63,6 +66,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mjs}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
@@ -101,6 +105,7 @@ export default defineConfig(() => {
           manualChunks(id: string) {
             if (id.includes('node_modules/pdfjs-dist')) return 'pdfjs';
             if (id.includes('node_modules/pdf-lib')) return 'pdflib';
+            if (id.includes('node_modules/xlsx')) return 'excel';
             if (id.includes('node_modules/mammoth') || id.includes('node_modules/docx') || id.includes('node_modules/jszip')) {
               return 'office';
             }

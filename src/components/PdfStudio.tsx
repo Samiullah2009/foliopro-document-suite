@@ -10,6 +10,7 @@ import {
   PenTool,
   RotateCw,
   Square,
+  Stamp,
   StickyNote,
   Trash2,
   Undo2,
@@ -32,15 +33,17 @@ interface PdfStudioProps {
   powerProfile: PowerProfile;
   onUpdate: (patch: Partial<DocumentRecord>) => void;
   onCreateExtractedDoc: (title: string, html: string) => void;
+  onSwipeDownTop?: () => void;
 }
 
-type ToolMode = 'pan' | 'ink' | 'highlight' | 'rect' | 'note';
+type ToolMode = 'pan' | 'ink' | 'highlight' | 'rect' | 'note' | 'stamp';
 
 export const PdfStudio: React.FC<PdfStudioProps> = ({
   doc,
   powerProfile,
   onUpdate,
   onCreateExtractedDoc,
+  onSwipeDownTop,
 }) => {
   const [pdfProxy, setPdfProxy] = useState<PDFDocumentProxy | null>(null);
   const [totalPages, setTotalPages] = useState(doc.pageCount || 1);
@@ -50,11 +53,13 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
   const [displaySize, setDisplaySize] = useState<{ w: number; h: number }>({ w: 595, h: 842 });
   const [tool, setTool] = useState<ToolMode>('pan');
   const [inkColor, setInkColor] = useState('#2563EB');
+  const [stampLabel, setStampLabel] = useState('APPROVED');
   const [showOrganizer, setShowOrganizer] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [loading, setLoading] = useState(true);
 
   const scrollWrapRef = useRef<HTMLDivElement>(null);
+  const gpuBoxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
   const mergeInputRef = useRef<HTMLInputElement>(null);
@@ -73,12 +78,11 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     : activePageNumbers[0] || 1;
   const zeroIdx = effectivePageNum - 1;
 
-  // Measure viewport width cleanly so 100% zoom always fits container proportionally without stretching
   useEffect(() => {
     const el = scrollWrapRef.current;
     if (!el) return;
     const measure = () => {
-      const avail = Math.max(280, el.clientWidth - (window.innerWidth < 640 ? 24 : 56));
+      const avail = Math.max(280, el.clientWidth - (window.innerWidth < 640 ? 20 : 56));
       setContainerWidth(Math.min(920, avail));
     };
     measure();
@@ -127,7 +131,6 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     };
   }, [doc.id, doc.pdfBytes]);
 
-  // Proportional fit-to-width + true 1:1 aspect ratio zoom rendering
   useEffect(() => {
     let cancelled = false;
     let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
@@ -174,7 +177,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
         await renderTask.promise;
         page.cleanup();
       } catch {
-        // Ignore cancelled renders during rapid pinch/zoom
+        // ignore cancelled render
       }
     }
 
@@ -199,19 +202,22 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = toNorm(e.clientX, e.clientY);
 
-    if (tool === 'note') {
-      const noteText = window.prompt('Enter sticky note text:') || '';
-      if (!noteText.trim()) return;
-      const note: PdfAnnotation = {
+    if (tool === 'note' || tool === 'stamp') {
+      const label =
+        tool === 'stamp'
+          ? stampLabel
+          : window.prompt('Enter sticky note text:') || '';
+      if (!label.trim()) return;
+      const item: PdfAnnotation = {
         id: `ann_${Date.now().toString(36)}`,
         pageIndex: zeroIdx,
-        type: 'note',
-        color: '#D97706',
+        type: tool === 'stamp' ? 'note' : 'note',
+        color: tool === 'stamp' ? '#E11D48' : '#D97706',
         x: pt.x,
         y: pt.y,
-        text: noteText.trim(),
+        text: label.trim(),
       };
-      onUpdate({ pdfAnnotations: [...annotations, note] });
+      onUpdate({ pdfAnnotations: [...annotations, item] });
       return;
     }
 
@@ -316,7 +322,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     setStatusMsg('Extracting text...');
     const txt = await extractPdfAllText(doc.pdfBytes);
     onCreateExtractedDoc(`${doc.title} (Extracted)`, plainTextToHtml(txt || 'No selectable text found.'));
-    setStatusMsg('Created editable document');
+    setStatusMsg('Created editable Word document');
     setTimeout(() => setStatusMsg(''), 2500);
   };
 
@@ -330,14 +336,26 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
     }
   };
 
+  // 2-Phase Zero-Lag 60fps Pinch-Zoom: pure GPU scale during pinch, crisp raster on finger lift!
   const gestureHandlers = useGestures({
     getCurrentScale: () => zoom,
-    onPinchZoom: (s) => setZoom(s),
+    onPinchLive: (ratio) => {
+      if (gpuBoxRef.current) {
+        gpuBoxRef.current.style.transform = `scale(${ratio})`;
+      }
+    },
+    onPinchEnd: (finalScale) => {
+      if (gpuBoxRef.current) {
+        gpuBoxRef.current.style.transform = '';
+      }
+      setZoom(finalScale);
+    },
     onSwipeLeft: tool === 'pan' ? goNext : undefined,
     onSwipeRight: tool === 'pan' ? goPrev : undefined,
-    onDoubleTap: tool === 'pan' ? () => setZoom((z) => (z > 1.15 ? 1 : 1.6)) : undefined,
+    onSwipeDownTop,
+    onDoubleTap: tool === 'pan' ? () => setZoom((z) => (z > 1.15 ? 1 : 1.65)) : undefined,
     minScale: 0.6,
-    maxScale: 2.6,
+    maxScale: 2.8,
   });
 
   const pageAnnotations = [...annotations, ...(draftAnnot ? [draftAnnot] : [])].filter(
@@ -346,7 +364,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Clean Grouped PDF Studio Toolbar */}
+      {/* Pro PDF Toolbar */}
       <div className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 overflow-x-auto max-w-full">
           <div className="flex items-center bg-slate-100 dark:bg-neutral-900 p-0.5 rounded-xl mr-1.5 shrink-0">
@@ -357,6 +375,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
                 { id: 'highlight', icon: Highlighter, label: 'Highlight' },
                 { id: 'rect', icon: Square, label: 'Box' },
                 { id: 'note', icon: StickyNote, label: 'Note' },
+                { id: 'stamp', icon: Stamp, label: 'Stamp' },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -379,7 +398,20 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
             })}
           </div>
 
-          {tool === 'ink' || tool === 'rect' ? (
+          {tool === 'stamp' && (
+            <select
+              value={stampLabel}
+              onChange={(e) => setStampLabel(e.target.value)}
+              className="h-9 px-2 text-xs font-semibold rounded-xl border border-rose-300 text-rose-700 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300 shrink-0"
+            >
+              <option value="APPROVED">APPROVED</option>
+              <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+              <option value="REVIEWED">REVIEWED</option>
+              <option value="DRAFT">DRAFT</option>
+            </select>
+          )}
+
+          {(tool === 'ink' || tool === 'rect') && (
             <input
               type="color"
               value={inkColor}
@@ -387,7 +419,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
               title="Stroke Color"
               className="w-8 h-8 rounded-lg cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0"
             />
-          ) : null}
+          )}
 
           <button
             type="button"
@@ -442,7 +474,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
             className="min-h-[40px] px-2.5 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-neutral-800 flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <FileText className="w-4 h-4" />
-            <span className="hidden md:inline">Extract Text</span>
+            <span className="hidden md:inline">To Word</span>
           </button>
         </div>
 
@@ -459,14 +491,14 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
           <button
             type="button"
             onClick={() => setZoom(1)}
-            title="Reset to Fit Width"
+            title="Reset Fit Width"
             className="text-xs font-code tabular-nums px-1.5 min-w-[46px] text-center font-medium hover:text-blue-600"
           >
             {Math.round(zoom * 100)}%
           </button>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(2.6, Math.round((z + 0.15) * 20) / 20))}
+            onClick={() => setZoom((z) => Math.min(2.8, Math.round((z + 0.15) * 20) / 20))}
             className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-neutral-800"
             title="Zoom In"
           >
@@ -481,7 +513,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
         </div>
       )}
 
-      {/* Main Split: Page Organizer + True-Aspect-Ratio Scrollable PDF Viewport */}
+      {/* Main Split: Page Organizer + GPU-Accelerated Viewport */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {showOrganizer && (
           <aside className="w-56 border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-950 p-3 overflow-y-auto shrink-0">
@@ -531,7 +563,13 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
             <div className="m-auto text-sm text-slate-500">No PDF payload found.</div>
           ) : (
             <div
-              style={{ width: `${displaySize.w}px`, height: `${displaySize.h}px` }}
+              ref={gpuBoxRef}
+              style={{
+                width: `${displaySize.w}px`,
+                height: `${displaySize.h}px`,
+                transformOrigin: 'center center',
+                willChange: 'transform',
+              }}
               className="relative shrink-0 mx-auto my-auto shadow-lg rounded-md overflow-hidden bg-white border border-slate-300/70 dark:border-slate-800"
             >
               <canvas
@@ -594,7 +632,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
                       />
                     );
                   }
-                  if (ann.type === 'note') {
+                  if (ann.type === 'note' || ann.type === 'stamp') {
                     const nx = (ann.x || 0) * 1000;
                     const ny = (ann.y || 0) * 1000;
                     return (
@@ -605,11 +643,11 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
                           width={Math.min(340, (ann.text?.length || 4) * 10 + 24)}
                           height={28}
                           rx={6}
-                          fill="#FEF08A"
-                          stroke="#D97706"
+                          fill={ann.color === '#E11D48' ? '#FFE4E6' : '#FEF08A'}
+                          stroke={ann.color}
                           strokeWidth={1.5}
                         />
-                        <text x={nx + 10} y={ny} fontSize={14} fill="#0F172A" fontWeight="600">
+                        <text x={nx + 10} y={ny} fontSize={14} fill={ann.color === '#E11D48' ? '#9F1239' : '#0F172A'} fontWeight="700">
                           {ann.text}
                         </text>
                       </g>
@@ -647,7 +685,7 @@ export const PdfStudio: React.FC<PdfStudioProps> = ({
           </button>
         </div>
         <span className="text-slate-500 font-code tabular-nums">
-          {annotations.length} annotations · {powerProfile === 'ultra_saver' ? '1.0x Battery Saver' : 'Crisp Render'}
+          {annotations.length} annotations · {powerProfile === 'ultra_saver' ? '1.0x Battery Saver' : '60fps GPU Zoom'}
         </span>
       </div>
     </div>

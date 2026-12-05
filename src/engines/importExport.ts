@@ -4,8 +4,10 @@ import {
   DocFormat,
   DocumentRecord,
   FORMAT_META,
+  SheetData,
 } from '../types/document';
 import { exportHtmlToDocxBlob, importDocxToHtml } from './docxEngine';
+import { exportSheetsToWorkbookBlob, importWorkbookToSheets } from './excelEngine';
 import {
   exportRichHtmlToPdfBytes,
   exportSlidesToPdfBytes,
@@ -20,6 +22,7 @@ import {
   importEpubToHtml,
   importOdtToHtml,
   markdownToHtml,
+  parseCsv,
   plainTextToHtml,
   rtfToHtml,
 } from './textFormats';
@@ -35,6 +38,12 @@ export function detectFormatFromFilename(filename: string): DocFormat {
     case 'pptx':
     case 'ppt':
       return 'pptx';
+    case 'xlsx':
+      return 'xlsx';
+    case 'xls':
+      return 'xls';
+    case 'ods':
+      return 'ods';
     case 'md':
     case 'markdown':
       return 'md';
@@ -104,6 +113,24 @@ export async function importFileToDocument(file: File): Promise<DocumentRecord> 
     };
   }
 
+  if (format === 'xlsx' || format === 'xls' || format === 'ods') {
+    const buffer = await file.arrayBuffer();
+    const sheets = importWorkbookToSheets(buffer);
+    const cellCount = sheets.reduce((acc, s) => acc + Object.keys(s.cells).length, 0);
+    return {
+      id,
+      title,
+      format,
+      category: 'spreadsheet',
+      createdAt: now,
+      updatedAt: now,
+      sizeBytes: buffer.byteLength,
+      sheets,
+      wordCount: cellCount,
+      pageCount: sheets.length,
+    };
+  }
+
   if (format === 'docx') {
     const buffer = await file.arrayBuffer();
     const html = await importDocxToHtml(buffer);
@@ -159,12 +186,45 @@ export async function importFileToDocument(file: File): Promise<DocumentRecord> 
   }
 
   const text = await file.text();
-  if (format === 'csv' || format === 'json') {
+  if (format === 'csv') {
+    const parsed = parseCsv(text);
+    const cells: SheetData['cells'] = {};
+    parsed.forEach((row, r) =>
+      row.forEach((val, c) => {
+        if (val !== '') cells[`${r},${c}`] = { value: val, bold: r === 0 };
+      })
+    );
+    const sheets: SheetData[] = [
+      {
+        id: `sheet_csv_${now.toString(36)}`,
+        name: 'Sheet 1',
+        rows: Math.max(20, parsed.length + 5),
+        cols: Math.max(8, (parsed[0]?.length || 3) + 2),
+        freezeHeader: true,
+        cells,
+      },
+    ];
     return {
       id,
       title,
-      format,
-      category: 'data',
+      format: 'csv',
+      category: 'spreadsheet',
+      createdAt: now,
+      updatedAt: now,
+      sizeBytes: file.size,
+      plainContent: text,
+      sheets,
+      wordCount: Object.keys(cells).length,
+      pageCount: 1,
+    };
+  }
+
+  if (format === 'json') {
+    return {
+      id,
+      title,
+      format: 'json',
+      category: 'spreadsheet',
       createdAt: now,
       updatedAt: now,
       sizeBytes: file.size,
@@ -227,7 +287,6 @@ export async function importFileToDocument(file: File): Promise<DocumentRecord> 
     };
   }
 
-  // Plain TXT
   return {
     id,
     title,
@@ -258,18 +317,16 @@ export async function exportDocumentAs(doc: DocumentRecord, targetFormat: DocFor
   const safeName = (doc.title || 'document').replace(/[\\/:*?"<>|]/g, '_');
   const ext = FORMAT_META[targetFormat].ext;
 
-  if (doc.category === 'pdf' && doc.pdfBytes) {
-    if (targetFormat === 'pdf') {
-      const outBytes = await saveAnnotatedPdfBytes(
-        doc.pdfBytes,
-        doc.pdfAnnotations || [],
-        doc.pageRotations || {},
-        doc.deletedPages || [],
-        doc.pageOrder
-      );
-      triggerBlobDownload(new Blob([outBytes], { type: 'application/pdf' }), `${safeName}.pdf`);
-      return;
-    }
+  if (doc.category === 'pdf' && doc.pdfBytes && targetFormat === 'pdf') {
+    const outBytes = await saveAnnotatedPdfBytes(
+      doc.pdfBytes,
+      doc.pdfAnnotations || [],
+      doc.pageRotations || {},
+      doc.deletedPages || [],
+      doc.pageOrder
+    );
+    triggerBlobDownload(new Blob([outBytes], { type: 'application/pdf' }), `${safeName}.pdf`);
+    return;
   }
 
   if (doc.category === 'presentation' && doc.slides) {
@@ -297,15 +354,42 @@ export async function exportDocumentAs(doc: DocumentRecord, targetFormat: DocFor
     }
   }
 
-  // Data formats (CSV / JSON)
-  if (doc.category === 'data') {
-    const content = doc.plainContent || '';
-    const mime = targetFormat === 'json' ? 'application/json' : 'text/csv;charset=utf-8';
-    triggerBlobDownload(new Blob([content], { type: mime }), `${safeName}${ext}`);
-    return;
+  if (doc.category === 'spreadsheet') {
+    if (doc.format === 'json' && targetFormat === 'json') {
+      triggerBlobDownload(
+        new Blob([doc.plainContent || '{}'], { type: 'application/json' }),
+        `${safeName}.json`
+      );
+      return;
+    }
+    if (doc.sheets && (targetFormat === 'xlsx' || targetFormat === 'ods' || targetFormat === 'csv')) {
+      const blob = exportSheetsToWorkbookBlob(doc.sheets, targetFormat);
+      triggerBlobDownload(blob, `${safeName}${ext}`);
+      return;
+    }
+    if (doc.sheets && targetFormat === 'pdf') {
+      const htmlTable = doc.sheets
+        .map((s) => {
+          const rows: string[] = [];
+          for (let r = 0; r < Math.min(40, s.rows); r++) {
+            const cols: string[] = [];
+            let any = false;
+            for (let c = 0; c < Math.min(10, s.cols); c++) {
+              const v = s.cells[`${r},${c}`]?.value || '';
+              if (v) any = true;
+              cols.push(v);
+            }
+            if (any) rows.push(cols.join('  |  '));
+          }
+          return `<h2>${s.name}</h2><pre>${rows.join('\n')}</pre>`;
+        })
+        .join('');
+      const bytes = await exportRichHtmlToPdfBytes(doc.title, htmlTable);
+      triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), `${safeName}.pdf`);
+      return;
+    }
   }
 
-  // Document formats
   const html = doc.htmlContent || plainTextToHtml(doc.plainContent || '');
   if (targetFormat === 'docx') {
     const blob = await exportHtmlToDocxBlob(doc.title, html);
@@ -332,6 +416,7 @@ export async function exportDocumentAs(doc: DocumentRecord, targetFormat: DocFor
     triggerBlobDownload(new Blob([fullHtml], { type: 'text/html;charset=utf-8' }), `${safeName}.html`);
     return;
   }
-  const plain = doc.format === 'txt' && doc.plainContent !== undefined ? doc.plainContent : htmlToPlainText(html);
+  const plain =
+    doc.format === 'txt' && doc.plainContent !== undefined ? doc.plainContent : htmlToPlainText(html);
   triggerBlobDownload(new Blob([plain], { type: 'text/plain;charset=utf-8' }), `${safeName}.txt`);
 }

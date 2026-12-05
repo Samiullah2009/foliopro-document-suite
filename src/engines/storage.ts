@@ -5,19 +5,21 @@ import {
   PowerProfile,
   ThemeMode,
 } from '../types/document';
+import { createBudgetTemplateSheets } from './excelEngine';
 import { createSamplePdfBytes } from './pdfEngine';
-import { createDefaultSlide } from './pptxEngine';
+import { PRO_TEMPLATES } from './templates';
 
 const DB_NAME = 'FolioProVaultDB';
 const DB_VERSION = 1;
 const STORE_DOCS = 'documents';
-const SETTINGS_KEY = 'foliopro_settings_v1';
+const SETTINGS_KEY = 'foliopro_settings_v2';
 
 export interface AppSettings {
   theme: ThemeMode;
   powerProfile: PowerProfile;
   fontSizePx: number;
   readerSerif: boolean;
+  immersiveAutoHide: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -25,6 +27,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   powerProfile: 'balanced',
   fontSizePx: 16,
   readerSerif: false,
+  immersiveAutoHide: true,
 };
 
 export function loadSettings(): AppSettings {
@@ -41,7 +44,7 @@ export function saveSettings(settings: AppSettings): void {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // ignore quota errors
+    // ignore
   }
 }
 
@@ -115,78 +118,27 @@ export async function deleteDocument(id: string): Promise<void> {
   }
 }
 
+export async function purgeTransientCaches(): Promise<number> {
+  let cleared = 0;
+  if (typeof caches !== 'undefined') {
+    const keys = await caches.keys();
+    for (const k of keys) {
+      await caches.delete(k);
+      cleared++;
+    }
+  }
+  return cleared;
+}
+
 export async function seedStarterDocumentsIfEmpty(): Promise<DocumentRecord[]> {
   const existing = await listDocuments();
   if (existing.length > 0) return existing;
 
   const now = Date.now();
-  const sampleHtml = `
-<h1>Q4 Mobile Efficiency &amp; Architecture Brief</h1>
-<p>Welcome to <strong>FolioPro</strong> — an offline-first document studio engineered to run fluidly on 1 GB RAM and 1000 mAh battery devices without sacrificing pro typography, tables, or multi-format export.</p>
-<h2>1. Core Design Principles</h2>
-<ul>
-  <li><strong>Windowed Memory Pooling:</strong> Only active pages and visible slides stay hydrated in RAM.</li>
-  <li><strong>Pure OLED Power Saver:</strong> Switches surfaces to true <code>#000000</code> and suspends GPU blurs.</li>
-  <li><strong>True Binary Exports:</strong> Export straight to real <code>.docx</code>, <code>.pptx</code>, <code>.pdf</code>, <code>.rtf</code>, and <code>.md</code> locally.</li>
-</ul>
-<h2>2. Device Performance Budget</h2>
-<table>
-  <thead>
-    <tr><th>Subsystem</th><th>Target Budget</th><th>Optimization Strategy</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>PDF Page Canvas</td><td>&lt; 18 MB</td><td>Lazy IntersectionObserver + offscreen canvas disposal</td></tr>
-    <tr><td>Autosave Disk I/O</td><td>Zero idle wakeups</td><td>Debounced IndexedDB writes on user input only</td></tr>
-    <tr><td>UI Animations</td><td>0 ms in Saver mode</td><td>CSS compositor transforms with reduced-motion toggle</td></tr>
-  </tbody>
-</table>
-<blockquote><p>Great software respects hardware limits. Every kilobyte saved translates directly into longer battery life.</p></blockquote>
-<p>Try editing this document, inserting a new table or page break, switching to <em>Reflow Reader</em>, or exporting to <strong>Word (.docx)</strong> or <strong>PDF</strong>.</p>
-`.trim();
-
-  const sampleSlides = [
-    createDefaultSlide(
-      'title',
-      'FolioPro Presentation Studio',
-      'Ultra-lightweight OOXML slide creation & gesture deck playback'
-    ),
-    createDefaultSlide(
-      'metric',
-      'Engineered for 1 GB RAM',
-      '• Zero background telemetry\n• Instant offline IndexedDB storage\n• Direct .pptx & .pdf binary export\n• Pinch-to-zoom & swipe playback'
-    ),
-    createDefaultSlide(
-      'split',
-      'Why FolioPro Stands Apart',
-      '• Fullspeaker notes drawer\n• Reorder, duplicate, and style slides\n• Works smoothly on entry-level Android phones'
-    ),
-    createDefaultSlide(
-      'quote',
-      'Simplicity is about subtracting the obvious and adding the meaningful.',
-      'FolioPro Design System'
-    ),
-  ];
-
-  const sampleMd = `# FolioPro Markdown Notes
-
-Write clean **Markdown** with live split preview, instant word statistics, and one-tap export to HTML, DOCX, or PDF.
-
-## Quick Shortcuts
-- **Swipe Left / Right** in Reader or Presenter mode to flip pages
-- **Pinch** with two fingers to zoom smoothly
-- **Power Menu** in the top bar activates OLED Pitch-Black mode
-
-\`\`\`ts
-// Zero-allocation word counter
-export const countWords = (s: string) => s.trim() ? s.trim().split(/\\s+/).length : 0;
-\`\`\`
-`;
-
-  const sampleCsv = `Item,Category,Memory_KB,Battery_Impact,Status
-PDF Canvas Pool,Renderer,14200,Low,Verified
-DOCX Binary Packer,Exporter,380,Minimal,Verified
-PPTX OOXML Builder,Exporter,290,Minimal,Verified
-IndexedDB Vault,Storage,64,Zero Idle,Verified`;
+  const proposalTpl = PRO_TEMPLATES[0];
+  const pitchTpl = PRO_TEMPLATES.find((t) => t.id === 'pptx_startup')!;
+  const mdTpl = PRO_TEMPLATES.find((t) => t.id === 'md_spec')!;
+  const budgetSheets = createBudgetTemplateSheets();
 
   let samplePdfBytes: ArrayBuffer | undefined;
   try {
@@ -197,16 +149,16 @@ IndexedDB Vault,Storage,64,Zero Idle,Verified`;
 
   const starters: DocumentRecord[] = [
     {
-      id: 'starter_docx_brief',
-      title: 'Q4 Mobile Efficiency Brief',
+      id: 'starter_docx_proposal',
+      title: proposalTpl.title,
       format: 'docx',
       category: 'document',
       createdAt: now - 3600_000,
       updatedAt: now - 120_000,
-      sizeBytes: sampleHtml.length * 2,
+      sizeBytes: (proposalTpl.html || '').length * 2,
       starred: true,
-      htmlContent: sampleHtml,
-      wordCount: countWordsFromHtml(sampleHtml),
+      htmlContent: proposalTpl.html,
+      wordCount: countWordsFromHtml(proposalTpl.html || ''),
       pageCount: 1,
     },
     ...(samplePdfBytes
@@ -230,39 +182,40 @@ IndexedDB Vault,Storage,64,Zero Idle,Verified`;
         ]
       : []),
     {
-      id: 'starter_pptx_deck',
-      title: 'Product Launch Deck',
+      id: 'starter_xlsx_budget',
+      title: 'Monthly Budget & Variance',
+      format: 'xlsx',
+      category: 'spreadsheet',
+      createdAt: now - 9000_000,
+      updatedAt: now - 450_000,
+      sizeBytes: JSON.stringify(budgetSheets).length,
+      starred: true,
+      sheets: budgetSheets,
+      wordCount: Object.keys(budgetSheets[0].cells).length,
+      pageCount: 1,
+    },
+    {
+      id: 'starter_pptx_pitch',
+      title: 'Series A Investor Pitch Deck',
       format: 'pptx',
       category: 'presentation',
       createdAt: now - 10800_000,
       updatedAt: now - 600_000,
-      sizeBytes: 18400,
-      slides: sampleSlides,
-      wordCount: 74,
-      pageCount: sampleSlides.length,
+      sizeBytes: 19200,
+      slides: pitchTpl.slides ? pitchTpl.slides() : [],
+      wordCount: 82,
+      pageCount: 5,
     },
     {
-      id: 'starter_md_notes',
-      title: 'Architecture & Gestures',
+      id: 'starter_md_rfc',
+      title: mdTpl.title,
       format: 'md',
       category: 'document',
       createdAt: now - 14400_000,
       updatedAt: now - 900_000,
-      sizeBytes: sampleMd.length,
-      plainContent: sampleMd,
-      wordCount: countWordsFromText(sampleMd),
-      pageCount: 1,
-    },
-    {
-      id: 'starter_csv_budget',
-      title: 'Memory & Power Audit',
-      format: 'csv',
-      category: 'data',
-      createdAt: now - 18000_000,
-      updatedAt: now - 1800_000,
-      sizeBytes: sampleCsv.length,
-      plainContent: sampleCsv,
-      wordCount: countWordsFromText(sampleCsv),
+      sizeBytes: (mdTpl.md || '').length,
+      plainContent: mdTpl.md,
+      wordCount: countWordsFromText(mdTpl.md || ''),
       pageCount: 1,
     },
   ];

@@ -25,6 +25,7 @@ import { useGestures } from '../hooks/useGestures';
 interface SlideStudioProps {
   doc: DocumentRecord;
   onUpdate: (patch: Partial<DocumentRecord>) => void;
+  onSwipeDownTop?: () => void;
 }
 
 const SLIDE_THEMES = [
@@ -36,7 +37,7 @@ const SLIDE_THEMES = [
   { label: 'Warm Paper', bg: '#F6F1E7', text: '#1F2421' },
 ];
 
-export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
+export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate, onSwipeDownTop }) => {
   const slides = doc.slides && doc.slides.length ? doc.slides : [createDefaultSlide('title')];
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedElId, setSelectedElId] = useState<string | null>(null);
@@ -47,6 +48,8 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
   const [stageWidth, setStageWidth] = useState(760);
 
   const stageWrapRef = useRef<HTMLDivElement>(null);
+  const gpuSlideRef = useRef<HTMLDivElement>(null);
+  const presentSlideRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = stageWrapRef.current;
@@ -165,9 +168,18 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
 
   const presentGestures = useGestures({
     getCurrentScale: () => zoom,
-    onPinchZoom: (s) => setZoom(s),
+    onPinchLive: (ratio) => {
+      if (gpuSlideRef.current) gpuSlideRef.current.style.transform = `scale(${ratio})`;
+      if (presentSlideRef.current) presentSlideRef.current.style.transform = `scale(${ratio})`;
+    },
+    onPinchEnd: (finalScale) => {
+      if (gpuSlideRef.current) gpuSlideRef.current.style.transform = '';
+      if (presentSlideRef.current) presentSlideRef.current.style.transform = '';
+      setZoom(finalScale);
+    },
     onSwipeLeft: () => setActiveIdx((i) => Math.min(slides.length - 1, i + 1)),
     onSwipeRight: () => setActiveIdx((i) => Math.max(0, i - 1)),
+    onSwipeDownTop,
     minScale: 0.75,
     maxScale: 2,
   });
@@ -180,12 +192,17 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
   if (presenting) {
     return (
       <div
-        className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center select-none"
+        className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center select-none overflow-auto"
         {...presentGestures}
       >
         <div
+          ref={presentSlideRef}
           className="w-full max-w-6xl aspect-video relative shadow-2xl overflow-hidden"
-          style={{ background: currentSlide.background }}
+          style={{
+            background: currentSlide.background,
+            transformOrigin: 'center center',
+            willChange: 'transform',
+          }}
         >
           {currentSlide.elements.map((el) => (
             <div
@@ -461,6 +478,21 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           </label>
           <button
             type="button"
+            onClick={() =>
+              updateElement(selectedEl.id, {
+                bgColor: selectedEl.bgColor ? undefined : 'rgba(37, 99, 235, 0.12)',
+              })
+            }
+            className={`h-8 px-2.5 rounded-lg border ${
+              selectedEl.bgColor
+                ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-neutral-900'
+            }`}
+          >
+            Card Tint
+          </button>
+          <button
+            type="button"
             onClick={deleteSelectedElement}
             className="ml-auto h-8 px-2.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1"
           >
@@ -512,7 +544,14 @@ export const SlideStudio: React.FC<SlideStudioProps> = ({ doc, onUpdate }) => {
           {...presentGestures}
         >
           <div
-            style={{ width: `${slideW}px`, height: `${slideH}px`, backgroundColor: currentSlide.background }}
+            ref={gpuSlideRef}
+            style={{
+              width: `${slideW}px`,
+              height: `${slideH}px`,
+              backgroundColor: currentSlide.background,
+              transformOrigin: 'center center',
+              willChange: 'transform',
+            }}
             className="shrink-0 mx-auto my-auto rounded-2xl border border-slate-300/70 dark:border-slate-800 relative overflow-hidden shadow-md"
             onClick={() => setSelectedElId(null)}
           >

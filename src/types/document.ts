@@ -2,6 +2,9 @@ export type DocFormat =
   | 'docx'
   | 'pdf'
   | 'pptx'
+  | 'xlsx'
+  | 'xls'
+  | 'ods'
   | 'md'
   | 'txt'
   | 'html'
@@ -11,7 +14,7 @@ export type DocFormat =
   | 'odt'
   | 'epub';
 
-export type DocCategory = 'document' | 'presentation' | 'pdf' | 'data';
+export type DocCategory = 'document' | 'presentation' | 'spreadsheet' | 'pdf';
 
 export type ThemeMode = 'daylight' | 'paper' | 'oled';
 
@@ -21,11 +24,11 @@ export interface SlideElement {
   id: string;
   type: 'title' | 'body' | 'metric' | 'quote' | 'shape';
   text: string;
-  x: number; // percentage 0..100
-  y: number; // percentage 0..100
-  w: number; // percentage 0..100
-  h: number; // percentage 0..100
-  fontSize: number; // px at 960x540 base
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize: number;
   color: string;
   bgColor?: string;
   align: 'left' | 'center' | 'right';
@@ -43,17 +46,37 @@ export interface SlideData {
   elements: SlideElement[];
 }
 
+export interface SheetCell {
+  value: string;
+  formula?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: 'left' | 'center' | 'right';
+  color?: string;
+  bgColor?: string;
+  numFormat?: 'general' | 'currency' | 'percent';
+}
+
+export interface SheetData {
+  id: string;
+  name: string;
+  rows: number;
+  cols: number;
+  freezeHeader?: boolean;
+  cells: Record<string, SheetCell>; // key: "R,C" (0-indexed)
+}
+
 export interface PdfAnnotation {
   id: string;
-  pageIndex: number; // 0-based
-  type: 'ink' | 'highlight' | 'note' | 'rect';
+  pageIndex: number;
+  type: 'ink' | 'highlight' | 'note' | 'rect' | 'stamp';
   color: string;
   strokeWidth?: number;
-  points?: Array<{ x: number; y: number }>; // normalized 0..1
-  x?: number; // normalized 0..1
-  y?: number; // normalized 0..1
-  w?: number; // normalized 0..1
-  h?: number; // normalized 0..1
+  points?: Array<{ x: number; y: number }>;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
   text?: string;
 }
 
@@ -69,6 +92,7 @@ export interface DocumentRecord {
   htmlContent?: string;
   plainContent?: string;
   slides?: SlideData[];
+  sheets?: SheetData[];
   pdfBytes?: ArrayBuffer;
   pdfAnnotations?: PdfAnnotation[];
   pageRotations?: Record<number, number>;
@@ -97,18 +121,39 @@ export const FORMAT_META: Record<
     bgTint: 'rgba(225, 29, 72, 0.1)',
   },
   pptx: {
-    label: 'Presentation',
+    label: 'PowerPoint',
     ext: '.pptx',
     category: 'presentation',
     color: '#D97706',
     bgTint: 'rgba(217, 119, 6, 0.1)',
   },
+  xlsx: {
+    label: 'Excel Workbook',
+    ext: '.xlsx',
+    category: 'spreadsheet',
+    color: '#059669',
+    bgTint: 'rgba(5, 150, 105, 0.1)',
+  },
+  xls: {
+    label: 'Excel Legacy',
+    ext: '.xls',
+    category: 'spreadsheet',
+    color: '#059669',
+    bgTint: 'rgba(5, 150, 105, 0.1)',
+  },
+  ods: {
+    label: 'OpenDocument Sheet',
+    ext: '.ods',
+    category: 'spreadsheet',
+    color: '#0D9488',
+    bgTint: 'rgba(13, 148, 136, 0.1)',
+  },
   md: {
     label: 'Markdown',
     ext: '.md',
     category: 'document',
-    color: '#059669',
-    bgTint: 'rgba(5, 150, 105, 0.1)',
+    color: '#0284C7',
+    bgTint: 'rgba(2, 132, 199, 0.1)',
   },
   txt: {
     label: 'Plain Text',
@@ -134,14 +179,14 @@ export const FORMAT_META: Record<
   csv: {
     label: 'CSV Table',
     ext: '.csv',
-    category: 'data',
+    category: 'spreadsheet',
     color: '#0D9488',
     bgTint: 'rgba(13, 148, 136, 0.1)',
   },
   json: {
     label: 'JSON Data',
     ext: '.json',
-    category: 'data',
+    category: 'spreadsheet',
     color: '#7C3AED',
     bgTint: 'rgba(124, 58, 237, 0.1)',
   },

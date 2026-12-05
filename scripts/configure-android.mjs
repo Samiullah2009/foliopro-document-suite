@@ -31,6 +31,9 @@ const fileIntentFilters = `
                 <data android:mimeType="application/msword" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
                 <data android:mimeType="application/vnd.ms-powerpoint" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
                 <data android:mimeType="application/rtf" />
                 <data android:mimeType="text/rtf" />
                 <data android:mimeType="text/plain" />
@@ -57,6 +60,12 @@ const fileIntentFilters = `
                 <data android:pathPattern=".*\\.DOCX" />
                 <data android:pathPattern=".*\\.pptx" />
                 <data android:pathPattern=".*\\.PPTX" />
+                <data android:pathPattern=".*\\.xlsx" />
+                <data android:pathPattern=".*\\.XLSX" />
+                <data android:pathPattern=".*\\.xls" />
+                <data android:pathPattern=".*\\.XLS" />
+                <data android:pathPattern=".*\\.ods" />
+                <data android:pathPattern=".*\\.ODS" />
                 <data android:pathPattern=".*\\.txt" />
                 <data android:pathPattern=".*\\.md" />
                 <data android:pathPattern=".*\\.rtf" />
@@ -72,6 +81,8 @@ const fileIntentFilters = `
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>`;
@@ -84,6 +95,15 @@ if (!manifest.includes('android.intent.action.VIEW')) {
 }
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
+
+// Bump Android versionCode & versionName to v2.00
+const gradlePath = path.resolve('android/app/build.gradle');
+if (fs.existsSync(gradlePath)) {
+  let gradle = fs.readFileSync(gradlePath, 'utf8');
+  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 200');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "2.0.0"');
+  fs.writeFileSync(gradlePath, gradle, 'utf8');
+}
 
 // Set adaptive icon background to deep sapphire #0D2464 so launcher icon never shows white edges
 const icBgPath = path.resolve('android/app/src/main/res/values/ic_launcher_background.xml');
@@ -100,11 +120,19 @@ const mainActivityJava = `package app.foliopro.suite;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.util.Base64;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -112,6 +140,9 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private volatile String pendingJsonPayload = null;
+    private volatile boolean immersiveEnabled = true;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hideSystemBarsRunnable = this::applyImmersiveHide;
 
     public class FolioBridge {
         @JavascriptInterface
@@ -120,15 +151,39 @@ public class MainActivity extends BridgeActivity {
             pendingJsonPayload = null;
             return out != null ? out : "";
         }
+
+        @JavascriptInterface
+        public void setImmersiveMode(boolean enabled) {
+            immersiveEnabled = enabled;
+            runOnUiThread(() -> {
+                if (enabled) {
+                    scheduleImmersiveHide(2400);
+                } else {
+                    mainHandler.removeCallbacks(hideSystemBarsRunnable);
+                    showSystemBars();
+                }
+            });
+        }
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureEdgeToEdgeCutout();
+
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().addJavascriptInterface(new FolioBridge(), "FolioNative");
         }
         handleIncomingIntent(getIntent());
+        scheduleImmersiveHide(2200);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && immersiveEnabled) {
+            scheduleImmersiveHide(1800);
+        }
     }
 
     @Override
@@ -136,6 +191,50 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIncomingIntent(intent);
+    }
+
+    private void configureEdgeToEdgeCutout() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, insets) -> {
+            if (immersiveEnabled && insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
+                scheduleImmersiveHide(2600);
+            }
+            return ViewCompat.onApplyWindowInsets(view, insets);
+        });
+    }
+
+    private void scheduleImmersiveHide(long delayMs) {
+        mainHandler.removeCallbacks(hideSystemBarsRunnable);
+        if (immersiveEnabled) {
+            mainHandler.postDelayed(hideSystemBarsRunnable, delayMs);
+        }
+    }
+
+    private void applyImmersiveHide() {
+        if (!immersiveEnabled || isFinishing()) return;
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            );
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    private void showSystemBars() {
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
     }
 
     private void handleIncomingIntent(Intent intent) {
@@ -207,4 +306,4 @@ public class MainActivity extends BridgeActivity {
 `;
 
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
-console.log('Configured AndroidManifest.xml, adaptive background, and MainActivity.java FolioBridge');
+console.log('Configured AndroidManifest.xml, v2.00 build.gradle, edge-to-edge cutout, and MainActivity.java FolioBridge');

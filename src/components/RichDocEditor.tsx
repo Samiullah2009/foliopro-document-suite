@@ -11,7 +11,10 @@ import {
   FileText,
   Highlighter,
   Image as ImageIcon,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
+  Link2,
   List,
   ListOrdered,
   Minus,
@@ -21,6 +24,8 @@ import {
   Search,
   SeparatorHorizontal,
   Strikethrough,
+  Subscript,
+  Superscript,
   Table as TableIcon,
   Underline,
   Undo2,
@@ -38,6 +43,7 @@ interface RichDocEditorProps {
   baseFontSize: number;
   readerSerif: boolean;
   onUpdate: (patch: Partial<DocumentRecord>) => void;
+  onSwipeDownTop?: () => void;
 }
 
 interface HeadingItem {
@@ -52,11 +58,14 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
   baseFontSize,
   readerSerif,
   onUpdate,
+  onSwipeDownTop,
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'edit' | 'read' | 'source'>('edit');
   const [zoom, setZoom] = useState(1);
+  const [lineSpacing, setLineSpacing] = useState<'1.45' | '1.7' | '2.0'>('1.7');
   const [showFind, setShowFind] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
   const [findQuery, setFindQuery] = useState('');
@@ -140,6 +149,13 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
     syncFromEditor();
   };
 
+  const insertLink = () => {
+    const url = window.prompt('Enter URL (https://...):');
+    if (url && /^https?:\/\//i.test(url.trim())) {
+      exec('createLink', url.trim());
+    }
+  };
+
   const insertTable = () => {
     const html = `<table><thead><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr></thead><tbody><tr><td>Item A</td><td>Value</td><td>Notes</td></tr><tr><td>Item B</td><td>Value</td><td>Notes</td></tr></tbody></table><p></p>`;
     exec('insertHTML', html);
@@ -193,9 +209,21 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
     setShowOutline(false);
   };
 
+  // 2-Phase GPU pinch zoom: fluid 60fps CSS scale on fingers, crisp typographic reflow on lift
   const gestureHandlers = useGestures({
     getCurrentScale: () => zoom,
-    onPinchZoom: (s) => setZoom(s),
+    onPinchLive: (ratio) => {
+      if (sheetRef.current) {
+        sheetRef.current.style.transform = `scale(${ratio})`;
+      }
+    },
+    onPinchEnd: (finalScale) => {
+      if (sheetRef.current) {
+        sheetRef.current.style.transform = '';
+      }
+      setZoom(finalScale);
+    },
+    onSwipeDownTop,
     onDoubleTap: () => {
       if (mode === 'read') setZoom((z) => (z > 1.1 ? 1 : 1.35));
     },
@@ -217,13 +245,12 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
       ? 'paper-surface'
       : 'bg-white text-slate-900 border-slate-200';
 
-  // True typographic reflow zoom (never stretches or clips via CSS transform!)
   const effectiveFontSize = Math.round(baseFontSize * zoom);
   const sheetMaxWidth = Math.round(780 * Math.max(1, Math.min(1.35, zoom)));
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Formatting & Mode Toolbar */}
+      {/* Pro Word Processor Toolbar */}
       <div className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-1 sm:pb-0">
           <div className="flex items-center bg-slate-100 dark:bg-neutral-900 p-0.5 rounded-xl mr-2 shrink-0">
@@ -273,7 +300,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('undo')}
                 title="Undo"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -281,7 +308,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 type="button"
                 onClick={() => exec('redo')}
                 title="Redo"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300 shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
@@ -295,7 +322,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                   e.target.value = '';
                 }}
                 defaultValue=""
-                className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-slate-800 dark:text-slate-200 shrink-0"
+                className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent shrink-0"
               >
                 <option value="" disabled>
                   Style
@@ -339,6 +366,22 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <Strikethrough className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => exec('subscript')}
+                title="Subscript"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+              >
+                <Subscript className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => exec('superscript')}
+                title="Superscript"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+              >
+                <Superscript className="w-4 h-4" />
               </button>
 
               <label
@@ -433,6 +476,22 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => exec('indent')}
+                title="Increase Indent"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+              >
+                <IndentIncrease className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => exec('outdent')}
+                title="Decrease Indent"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+              >
+                <IndentDecrease className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => exec('formatBlock', 'BLOCKQUOTE')}
                 title="Quote"
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
@@ -446,6 +505,14 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
               >
                 <TableIcon className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={insertLink}
+                title="Insert Link"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0"
+              >
+                <Link2 className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -488,11 +555,22 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             aria-label="Typography"
             value={fontChoice}
             onChange={(e) => setFontChoice(e.target.value as 'sans' | 'serif' | 'mono')}
-            className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-300"
+            className="h-9 px-2.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent"
           >
             <option value="sans">Sans</option>
             <option value="serif">Serif</option>
             <option value="mono">Mono</option>
+          </select>
+
+          <select
+            aria-label="Line Spacing"
+            value={lineSpacing}
+            onChange={(e) => setLineSpacing(e.target.value as '1.45' | '1.7' | '2.0')}
+            className="h-9 px-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent hidden sm:block"
+          >
+            <option value="1.45">Compact</option>
+            <option value="1.7">1.7x</option>
+            <option value="2.0">Double</option>
           </select>
 
           <button
@@ -502,7 +580,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-xl text-xs font-medium ${
               showOutline
                 ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                : 'hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300'
+                : 'hover:bg-slate-100 dark:hover:bg-neutral-800'
             }`}
           >
             <FileText className="w-4 h-4" />
@@ -516,7 +594,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             className={`min-h-[40px] px-2.5 flex items-center gap-1.5 rounded-xl text-xs font-medium ${
               showFind
                 ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                : 'hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-700 dark:text-slate-300'
+                : 'hover:bg-slate-100 dark:hover:bg-neutral-800'
             }`}
           >
             <Search className="w-4 h-4" />
@@ -535,7 +613,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <button
               type="button"
               onClick={() => setZoom(1)}
-              className="text-xs font-code tabular-nums w-11 text-center text-slate-600 dark:text-slate-300 font-medium"
+              className="text-xs font-code tabular-nums w-11 text-center font-medium"
               title="Reset Zoom"
             >
               {Math.round(zoom * 100)}%
@@ -552,7 +630,6 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
         </div>
       </div>
 
-      {/* Find & Replace Drawer */}
       {showFind && (
         <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-neutral-950 px-4 py-2.5 flex flex-wrap items-center gap-2">
           <input
@@ -597,7 +674,6 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
         </div>
       )}
 
-      {/* Main Workspace Canvas */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
         {showOutline && (
           <aside className="w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-4 overflow-y-auto shrink-0">
@@ -646,7 +722,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             <div className={`h-full overflow-y-auto p-6 sm:p-10 ${surfaceBg}`}>
               <div
                 className={`doc-prose max-w-2xl mx-auto ${fontClass}`}
-                style={{ fontSize: `${effectiveFontSize}px` }}
+                style={{ fontSize: `${effectiveFontSize}px`, lineHeight: lineSpacing }}
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(mdText) }}
               />
             </div>
@@ -657,7 +733,12 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
             {...gestureHandlers}
           >
             <div
-              style={{ maxWidth: `${sheetMaxWidth}px` }}
+              ref={sheetRef}
+              style={{
+                maxWidth: `${sheetMaxWidth}px`,
+                transformOrigin: 'center top',
+                willChange: 'transform',
+              }}
               className={`w-full mx-auto min-h-[78vh] rounded-2xl border p-5 sm:p-10 md:p-14 shadow-sm ${surfaceBg}`}
             >
               <div
@@ -666,14 +747,13 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
                 suppressContentEditableWarning
                 onInput={syncFromEditor}
                 className={`doc-prose ${fontClass}`}
-                style={{ fontSize: `${effectiveFontSize}px` }}
+                style={{ fontSize: `${effectiveFontSize}px`, lineHeight: lineSpacing }}
               />
             </div>
           </div>
         )}
       </div>
 
-      {/* Word & Read-Time Strip */}
       <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 px-4 py-1.5 flex items-center justify-between text-xs text-slate-500">
         <div className="flex items-center gap-2 font-code tabular-nums">
           <span>{doc.wordCount} words</span>
@@ -683,7 +763,7 @@ export const RichDocEditor: React.FC<RichDocEditorProps> = ({
           <span>~{doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'}</span>
         </div>
         <span className="hidden sm:inline text-slate-400">
-          {mode === 'read' ? 'Pinch or double-tap for crisp text zoom' : 'Offline autosave active'}
+          {mode === 'read' ? '60fps pinch zoom · Swipe down from top for bars' : 'Offline autosave active'}
         </span>
       </div>
     </div>

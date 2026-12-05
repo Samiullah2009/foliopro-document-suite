@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import {
   BatteryCharging,
+  BookOpen,
   Check,
   Download,
+  Maximize2,
   Moon,
   Smartphone,
   Sun,
+  Trash2,
   X,
-  BookOpen,
 } from 'lucide-react';
-import { AppSettings } from '../engines/storage';
+import { AppSettings, purgeTransientCaches } from '../engines/storage';
 import { DocFormat, DocumentRecord, FORMAT_META, ThemeMode } from '../types/document';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -26,18 +28,31 @@ export const CreateDocumentModal: React.FC<CreateModalProps> = ({ open, onClose,
 
   if (!open) return null;
 
-  const formats: DocFormat[] = ['docx', 'pptx', 'pdf', 'md', 'txt', 'html', 'rtf', 'csv', 'json'];
+  const formats: DocFormat[] = [
+    'docx',
+    'xlsx',
+    'pptx',
+    'pdf',
+    'md',
+    'ods',
+    'csv',
+    'rtf',
+    'txt',
+    'html',
+    'json',
+  ];
 
   const templates =
     format === 'pptx'
       ? [
-          { id: 'blank', label: 'Clean Pitch Deck (3 Slides)' },
+          { id: 'blank', label: 'Investor Pitch Deck (3 Slides)' },
           { id: 'report', label: 'Quarterly Review Deck' },
         ]
-      : format === 'csv'
+      : format === 'xlsx' || format === 'ods' || format === 'csv'
       ? [
-          { id: 'blank', label: 'Empty 3-Column Sheet' },
-          { id: 'budget', label: 'Expense & Budget Tracker' },
+          { id: 'budget', label: 'Monthly Budget & Variance (=SUM Formulas)' },
+          { id: 'sales', label: 'Quarterly Sales Pipeline Tracker' },
+          { id: 'blank', label: 'Empty 24×8 Worksheet' },
         ]
       : [
           { id: 'blank', label: 'Blank Canvas' },
@@ -153,8 +168,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ doc, onClose, onExport
       ? ['pdf']
       : doc.category === 'presentation'
       ? ['pptx', 'pdf', 'md', 'txt']
-      : doc.category === 'data'
-      ? [doc.format]
+      : doc.category === 'spreadsheet'
+      ? doc.format === 'json'
+        ? ['json']
+        : ['xlsx', 'ods', 'csv', 'pdf']
       : ['docx', 'pdf', 'md', 'html', 'rtf', 'txt'];
 
   const handleRun = async (fmt: DocFormat) => {
@@ -228,6 +245,7 @@ export const DisplayPowerModal: React.FC<DisplayModalProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIosTip, setShowIosTip] = useState(false);
+  const [cacheNote, setCacheNote] = useState('');
 
   if (!open) return null;
 
@@ -309,6 +327,29 @@ export const DisplayPowerModal: React.FC<DisplayModalProps> = ({
             </span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => onUpdate({ immersiveAutoHide: !settings.immersiveAutoHide })}
+            className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-left ${
+              settings.immersiveAutoHide
+                ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40'
+                : 'border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Maximize2 className="w-4 h-4 text-blue-600" />
+              <div>
+                <div className="text-sm font-semibold">Immersive Fullscreen Auto-Hide</div>
+                <div className="text-xs text-slate-500">
+                  Hides status &amp; nav bars after 2.5s; swipe down from top edge to reveal
+                </div>
+              </div>
+            </div>
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+              {settings.immersiveAutoHide ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500">Reader Font Size</span>
             <div className="flex items-center gap-2">
@@ -331,6 +372,22 @@ export const DisplayPowerModal: React.FC<DisplayModalProps> = ({
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const cleared = await purgeTransientCaches();
+              setCacheNote(
+                cleared > 0
+                  ? `Purged ${cleared} cache bucket${cleared > 1 ? 's' : ''} cleanly`
+                  : 'Zero bloat — no stale temp caches active'
+              );
+            }}
+            className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-neutral-900 flex items-center justify-center gap-2"
+          >
+            <Trash2 className="w-4 h-4 text-slate-500" />
+            {cacheNote || 'Clear Temp Cache & Free Storage'}
+          </button>
 
           {!isInstalled && isInstallable && (
             <button

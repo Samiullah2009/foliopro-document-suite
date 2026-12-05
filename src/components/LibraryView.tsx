@@ -9,10 +9,12 @@ import {
   Plus,
   Presentation,
   Search,
+  Sparkles,
   Star,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { PRO_TEMPLATES, ProTemplate } from '../engines/templates';
 import { htmlToPlainText } from '../engines/textFormats';
 import {
   DocCategory,
@@ -33,6 +35,7 @@ interface LibraryViewProps {
   onExportDoc: (doc: DocumentRecord) => void;
   onImportFiles: (files: FileList) => void;
   onQuickCreate: (format: DocFormat) => void;
+  onCreateFromTemplate: (template: ProTemplate) => void;
   onOpenCreateModal: () => void;
 }
 
@@ -40,6 +43,9 @@ function getFormatIcon(format: DocFormat) {
   switch (format) {
     case 'pptx':
       return Presentation;
+    case 'xlsx':
+    case 'xls':
+    case 'ods':
     case 'csv':
     case 'json':
       return FileSpreadsheet;
@@ -64,8 +70,13 @@ function getExcerpt(doc: DocumentRecord): string {
     const firstSlide = doc.slides[0];
     return firstSlide.elements.map((e) => e.text).join(' — ').slice(0, 90);
   }
+  if (doc.category === 'spreadsheet' && doc.sheets?.length) {
+    const sheetCount = doc.sheets.length;
+    const cellCount = Object.keys(doc.sheets[0].cells).length;
+    return `${sheetCount} worksheet${sheetCount > 1 ? 's' : ''} · ${cellCount} cells · Live formulas`;
+  }
   if (doc.category === 'pdf') {
-    return `${doc.pageCount} page PDF · Tap to read, annotate, or rotate`;
+    return `${doc.pageCount} page PDF · Tap to read, stamp, or annotate`;
   }
   if (doc.plainContent) {
     return doc.plainContent.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 96);
@@ -87,6 +98,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onExportDoc,
   onImportFiles,
   onQuickCreate,
+  onCreateFromTemplate,
   onOpenCreateModal,
 }) => {
   const [query, setQuery] = useState('');
@@ -126,10 +138,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="flex items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
-                Every document format, fast on any device
+                Every document format, smooth on 1 GB RAM
               </h1>
               <p className="mt-2 text-sm text-blue-100/90 max-w-xl leading-relaxed">
-                Create, read, annotate, and convert PDF, Word, PowerPoint, Markdown, RTF, CSV, ODT, and EPUB offline with smooth gesture zoom.
+                Full Word, Excel with formulas, PowerPoint slides, and annotated PDFs offline with 60fps gesture zoom and battery-first engineering.
               </p>
             </div>
             <img
@@ -143,10 +155,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {(
               [
                 { label: 'Word Doc', ext: '.docx', format: 'docx', color: '#2563EB' },
+                { label: 'Excel Sheet', ext: '.xlsx', format: 'xlsx', color: '#059669' },
                 { label: 'Slide Deck', ext: '.pptx', format: 'pptx', color: '#D97706' },
                 { label: 'New PDF', ext: '.pdf', format: 'pdf', color: '#E11D48' },
-                { label: 'Markdown', ext: '.md', format: 'md', color: '#059669' },
-                { label: 'Data Sheet', ext: '.csv', format: 'csv', color: '#0D9488' },
+                { label: 'Markdown', ext: '.md', format: 'md', color: '#0284C7' },
               ] as const
             ).map((tpl) => {
               const Icon = getFormatIcon(tpl.format);
@@ -193,7 +205,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Open from device
           </h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-[230px]">
-            PDF, DOCX, PPTX, TXT, MD, HTML, RTF, CSV, ODT, or EPUB
+            PDF, DOCX, XLSX, PPTX, ODS, TXT, MD, HTML, RTF, CSV, ODT, or EPUB
           </p>
           <div className="mt-4 flex items-center gap-2">
             <button
@@ -210,20 +222,66 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-neutral-900 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              Templates
+              New File
             </button>
           </div>
           <input
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,.markdown,.html,.htm,.rtf,.csv,.tsv,.json,.odt,.epub"
+            accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.ods,.txt,.md,.markdown,.html,.htm,.rtf,.csv,.tsv,.json,.odt,.epub"
             className="hidden"
             onChange={(e) => {
               if (e.target.files?.length) onImportFiles(e.target.files);
               e.target.value = '';
             }}
           />
+        </div>
+      </section>
+
+      {/* Ready-to-Use Pro Templates Strip */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+              Ready-to-Use Pro Templates
+            </h2>
+          </div>
+          <span className="text-xs text-slate-500 font-code hidden sm:inline">
+            1-tap create &amp; edit
+          </span>
+        </div>
+        <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
+          {PRO_TEMPLATES.map((tpl) => {
+            const Icon = getFormatIcon(tpl.format);
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => onCreateFromTemplate(tpl)}
+                className="w-60 shrink-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-neutral-950 p-3.5 text-left hover:border-blue-500/70 transition-transform active:scale-[0.98] flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Icon className="w-4 h-4" style={{ color: tpl.badgeColor }} />
+                    <span
+                      className="text-[11px] font-code font-semibold uppercase"
+                      style={{ color: tpl.badgeColor }}
+                    >
+                      .{tpl.format}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {tpl.title}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
+                    {tpl.subtitle}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -236,9 +294,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               [
                 { id: 'all', label: 'All' },
                 { id: 'document', label: 'Docs' },
+                { id: 'spreadsheet', label: 'Sheets' },
                 { id: 'presentation', label: 'Slides' },
                 { id: 'pdf', label: 'PDFs' },
-                { id: 'data', label: 'Sheets' },
               ] as const
             ).map((tab) => (
               <button
@@ -369,6 +427,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             ? `${doc.pageCount} slides`
                             : doc.category === 'pdf'
                             ? `${doc.pageCount} pages`
+                            : doc.category === 'spreadsheet'
+                            ? `${doc.sheets?.length || 1} sheets · ${doc.wordCount} cells`
                             : `${doc.wordCount} words`}
                         </span>
                       </div>
