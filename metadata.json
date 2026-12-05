@@ -1,0 +1,6 @@
+{
+  "name": "FolioPro",
+  "description": "Ultra-lightweight professional document creator, reader, and editor supporting PDF, DOCX, PPTX, TXT, Markdown, HTML, RTF, and CSV with gesture navigation and low-power OLED mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

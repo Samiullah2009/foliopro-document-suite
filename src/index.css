@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Source Serif 4', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-editorial {
+    font-family: var(--font-serif);
+  }
+
+  .font-code {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Paper reading theme */
+.theme-paper {
+  background-color: #F6F1E7 !important;
+  color: #1F2421 !important;
+}
+
+.theme-paper .paper-surface {
+  background-color: #FBF8F1 !important;
+  border-color: #E5DEC9 !important;
+  color: #1F2421 !important;
+}
+
+/* Low-power mode disables heavy transitions, blurs, and shadows to save 1000mAh battery */
+.low-power *,
+.low-power *::before,
+.low-power *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Respect OS reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Rich document prose styles */
+.doc-prose {
+  line-height: 1.7;
+  font-size: 16px;
+  outline: none;
+  word-wrap: break-word;
+}
+
+.doc-prose h1 {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 1.5em;
+  margin-bottom: 0.6em;
+  letter-spacing: -0.02em;
+}
+
+.doc-prose h1:first-child {
+  margin-top: 0;
+}
+
+.doc-prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.35em;
+  margin-bottom: 0.5em;
+  letter-spacing: -0.015em;
+}
+
+.doc-prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 1.15em;
+  margin-bottom: 0.4em;
+}
+
+.doc-prose p {
+  margin-bottom: 0.85em;
+}
+
+.doc-prose ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 0.9em;
+}
+
+.doc-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 0.9em;
+}
+
+.doc-prose li {
+  margin-bottom: 0.3em;
+}
+
+.doc-prose blockquote {
+  border-left: 3px solid #2563EB;
+  padding-left: 1rem;
+  margin: 1rem 0;
+  opacity: 0.88;
+  font-style: italic;
+}
+
+.doc-prose pre,
+.doc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.doc-prose pre {
+  background-color: rgba(15, 23, 42, 0.06);
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.dark .doc-prose pre {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.doc-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.1rem 0;
+  font-size: 0.925rem;
+}
+
+.doc-prose th,
+.doc-prose td {
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+}
+
+.doc-prose th {
+  font-weight: 600;
+  background-color: rgba(148, 163, 184, 0.12);
+}
+
+.doc-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin: 1rem 0;
+}
+
+.doc-prose hr {
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.35);
+  margin: 1.5rem 0;
+}
+
+.doc-page-break {
+  border-top: 2px dashed rgba(37, 99, 235, 0.4);
+  margin: 1.75rem 0;
+  padding-top: 0.25rem;
+  text-align: center;
+  font-size: 11px;
+  color: #64748b;
+  user-select: none;
+}
+
+/* Safe area padding for mobile notched devices */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Clean lightweight scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
